@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 export const REWORK_STATUSES = ['None', 'Pending Rework', 'In Rework', 'Rework Completed'];
+export const INSPECTION_TYPES = ['Initial', 'Rework'];
 
 const qualityCheckSchema = new mongoose.Schema(
   {
@@ -8,6 +9,21 @@ const qualityCheckSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Production',
       required: [true, 'Production plan is required'],
+    },
+    inspectionType: {
+      type: String,
+      enum: INSPECTION_TYPES,
+      default: 'Initial',
+    },
+    parentQualityCheck: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'QualityCheck',
+      default: null,
+    },
+    reworkInspectedQuantity: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     inspectedQuantity: {
       type: Number,

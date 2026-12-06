@@ -43,9 +43,30 @@ const REWORK_BADGE = {
   'Rework Completed': 'bg-[#52796F]/15 text-[#52796F]',
 };
 
-function createEmptyInspection() {
+function createEmptyInspection(reworkSource = null) {
+  if (reworkSource) {
+    const remaining = Math.max(
+      0,
+      reworkSource.reworkQuantity - (reworkSource.reworkInspectedQuantity || 0)
+    );
+    return {
+      production: reworkSource.production?._id || '',
+      inspectionType: 'Rework',
+      parentQualityCheck: reworkSource._id,
+      inspectedQuantity: String(remaining),
+      acceptedQuantity: String(remaining),
+      rejectedQuantity: '0',
+      reworkQuantity: '0',
+      defects: [],
+      imageUrl: '',
+      remarks: `Rework inspection for batch ${reworkSource.production?.planNumber || ''}`,
+      inspectionDate: toInputDate(new Date()),
+    };
+  }
   return {
     production: '',
+    inspectionType: 'Initial',
+    parentQualityCheck: null,
     inspectedQuantity: '',
     acceptedQuantity: '',
     rejectedQuantity: '0',
@@ -154,10 +175,12 @@ export default function Quality() {
     try {
       await api.post('/quality', {
         production: formData.production,
+        inspectionType: formData.inspectionType || 'Initial',
+        parentQualityCheck: formData.parentQualityCheck || undefined,
         inspectedQuantity: Number(formData.inspectedQuantity),
         acceptedQuantity: Number(formData.acceptedQuantity),
         rejectedQuantity: Number(formData.rejectedQuantity),
-        reworkQuantity: Number(formData.reworkQuantity || formData.rejectedQuantity),
+        reworkQuantity: Number(formData.reworkQuantity || 0),
         defects: formData.defects,
         images: formData.imageUrl.trim() ? [formData.imageUrl.trim()] : [],
         remarks: formData.remarks,
@@ -389,18 +412,34 @@ export default function Quality() {
                         <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#52796F]/15 text-[#52796F] shrink-0">
                           Passed
                         </span>
+                      ) : ck.reworkStatus === 'Rework Completed' ? (
+                        <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#52796F]/15 text-[#52796F] shrink-0">
+                          Rework Passed
+                        </span>
                       ) : (
-                        <select
-                          value={ck.reworkStatus}
-                          onChange={(e) => handleReworkChange(ck._id, e.target.value)}
-                          className={`px-2 py-1 rounded-full text-[11px] font-semibold border border-[#E3D8C8] shrink-0 cursor-pointer ${
-                            REWORK_BADGE[ck.reworkStatus] || 'bg-[#F0E9DC] text-[#78716C]'
-                          }`}
-                        >
-                          <option value="Pending Rework">Pending Rework</option>
-                          <option value="In Rework">In Rework</option>
-                          <option value="Rework Completed">Rework Completed</option>
-                        </select>
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <select
+                            value={ck.reworkStatus}
+                            onChange={(e) => handleReworkChange(ck._id, e.target.value)}
+                            className={`px-2 py-1 rounded-full text-[11px] font-semibold border border-[#E3D8C8] cursor-pointer ${
+                              REWORK_BADGE[ck.reworkStatus] || 'bg-[#F0E9DC] text-[#78716C]'
+                            }`}
+                          >
+                            <option value="Pending Rework">Pending Rework</option>
+                            <option value="In Rework">In Rework</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormData(createEmptyInspection(ck));
+                              setFormError('');
+                              setFormOpen(true);
+                            }}
+                            className="text-[11px] font-semibold text-[#8B4513] underline cursor-pointer"
+                          >
+                            Inspect Rework
+                          </button>
+                        </div>
                       )}
                     </div>
 
@@ -508,18 +547,35 @@ export default function Quality() {
                             <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#52796F]/15 text-[#52796F]">
                               Passed
                             </span>
+                          ) : ck.reworkStatus === 'Rework Completed' ? (
+                            <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#52796F]/15 text-[#52796F]">
+                              Rework Completed
+                            </span>
                           ) : (
-                            <select
-                              value={ck.reworkStatus}
-                              onChange={(e) => handleReworkChange(ck._id, e.target.value)}
-                              className={`px-2.5 py-1 rounded-full text-xs font-semibold border border-[#E3D8C8] cursor-pointer ${
-                                REWORK_BADGE[ck.reworkStatus] || 'bg-[#F0E9DC] text-[#78716C]'
-                              }`}
-                            >
-                              <option value="Pending Rework">Pending Rework</option>
-                              <option value="In Rework">In Rework</option>
-                              <option value="Rework Completed">Rework Completed</option>
-                            </select>
+                            <div className="flex flex-col items-start gap-1">
+                              <select
+                                value={ck.reworkStatus}
+                                onChange={(e) => handleReworkChange(ck._id, e.target.value)}
+                                className={`px-2.5 py-1 rounded-full text-xs font-semibold border border-[#E3D8C8] cursor-pointer ${
+                                  REWORK_BADGE[ck.reworkStatus] || 'bg-[#F0E9DC] text-[#78716C]'
+                                }`}
+                              >
+                                <option value="Pending Rework">Pending Rework</option>
+                                <option value="In Rework">In Rework</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFormData(createEmptyInspection(ck));
+                                  setFormError('');
+                                  setFormOpen(true);
+                                }}
+                                className="text-[11px] font-semibold text-[#8B4513] hover:underline cursor-pointer"
+                              >
+                                Inspect Rework (
+                                {Math.max(0, ck.reworkQuantity - (ck.reworkInspectedQuantity || 0))} left)
+                              </button>
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -585,16 +641,19 @@ export default function Quality() {
               </label>
               <select
                 required
+                disabled={formData.inspectionType === 'Rework'}
                 value={formData.production}
                 onChange={(e) => setFormData({ ...formData, production: e.target.value })}
                 className={inputClass}
               >
-                <option value="">Select production batch...</option>
-                {productions.map((p) => (
-                  <option key={p._id} value={p._id}>
-                    {p.planNumber} — {p.product?.name}
-                  </option>
-                ))}
+                <option value="">Select production batch in Quality Check...</option>
+                {productions
+                  .filter((p) => p.status === 'Quality Check' || p._id === formData.production)
+                  .map((p) => (
+                    <option key={p._id} value={p._id}>
+                      {p.planNumber} — {p.product?.name} ({p.completedQuantity}/{p.plannedQuantity})
+                    </option>
+                  ))}
               </select>
             </div>
             <div>

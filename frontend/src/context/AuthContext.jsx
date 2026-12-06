@@ -87,11 +87,17 @@ export function AuthProvider({ children }) {
 
   async function register(payload) {
     const response = await api.post('/auth/register', payload);
-    const { token: newToken, user: registeredUser } = response.data.data;
-    localStorage.setItem(TOKEN_STORAGE_KEY, newToken);
-    setToken(newToken);
-    setUser(registeredUser);
-    return registeredUser;
+    const { token: newToken, user: registeredUser, pendingApproval } = response.data.data || {};
+    if (newToken) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, newToken);
+      setToken(newToken);
+      setUser(registeredUser);
+    }
+    return {
+      user: registeredUser,
+      pendingApproval: Boolean(pendingApproval || !newToken),
+      message: response.data?.message || '',
+    };
   }
 
   const value = {

@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 
 export const USER_ROLES = ['Admin', 'Manager', 'Artisan'];
+export const APPROVAL_STATUSES = ['Pending', 'Approved', 'Rejected'];
 
 const userSchema = new mongoose.Schema(
   {
@@ -39,6 +40,20 @@ const userSchema = new mongoose.Schema(
     isActive: {
       type: Boolean,
       default: true,
+    },
+    approvalStatus: {
+      type: String,
+      enum: APPROVAL_STATUSES,
+      default: 'Approved',
+    },
+    approvedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    approvedAt: {
+      type: Date,
+      default: null,
     },
   },
   {

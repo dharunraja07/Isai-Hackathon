@@ -1,6 +1,7 @@
 import Artisan from '../models/Artisan.js';
 import Attendance from '../models/Attendance.js';
 import Payment from '../models/Payment.js';
+import User from '../models/User.js';
 import WorkAssignment from '../models/WorkAssignment.js';
 import {
   buildPaginationMeta,
@@ -113,6 +114,25 @@ export async function createArtisan(req, res, next) {
       });
     }
 
+    if (validation.data.user) {
+      const linkedUser = await User.findById(validation.data.user);
+      if (!linkedUser || linkedUser.role !== 'Artisan') {
+        return res.status(400).json({
+          success: false,
+          message: 'Linked user must exist and hold the Artisan role.',
+          data: null,
+        });
+      }
+      const duplicateProfile = await Artisan.findOne({ user: validation.data.user });
+      if (duplicateProfile) {
+        return res.status(409).json({
+          success: false,
+          message: 'An Artisan profile is already linked to this user account.',
+          data: null,
+        });
+      }
+    }
+
     const artisan = await Artisan.create(validation.data);
 
     return res.status(201).json({
@@ -142,6 +162,28 @@ export async function updateArtisan(req, res, next) {
         message: validation.errors.join(' '),
         data: null,
       });
+    }
+
+    if (validation.data.user) {
+      const linkedUser = await User.findById(validation.data.user);
+      if (!linkedUser || linkedUser.role !== 'Artisan') {
+        return res.status(400).json({
+          success: false,
+          message: 'Linked user must exist and hold the Artisan role.',
+          data: null,
+        });
+      }
+      const duplicateProfile = await Artisan.findOne({
+        user: validation.data.user,
+        _id: { $ne: req.params.id },
+      });
+      if (duplicateProfile) {
+        return res.status(409).json({
+          success: false,
+          message: 'Another Artisan profile is already linked to this user account.',
+          data: null,
+        });
+      }
     }
 
     const artisan = await Artisan.findByIdAndUpdate(req.params.id, validation.data, {

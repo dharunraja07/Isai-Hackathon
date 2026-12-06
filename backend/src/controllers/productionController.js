@@ -1,6 +1,7 @@
 import Order from '../models/Order.js';
 import Product from '../models/Product.js';
 import Production from '../models/Production.js';
+import QualityCheck from '../models/QualityCheck.js';
 import RawMaterial from '../models/RawMaterial.js';
 import WorkAssignment from '../models/WorkAssignment.js';
 import { recordStockOut } from '../services/stockService.js';
@@ -15,6 +16,16 @@ import {
   validateProductionInput,
   validateProductionStatusInput,
 } from '../validators/productionValidator.js';
+
+const VALID_PRODUCTION_TRANSITIONS = {
+  Planned: ['Materials Pending', 'Ready', 'Cancelled'],
+  'Materials Pending': ['Ready', 'Cancelled'],
+  Ready: ['In Progress', 'Cancelled'],
+  'In Progress': ['Quality Check', 'Cancelled'],
+  'Quality Check': ['Cancelled'],
+  Completed: [],
+  Cancelled: [],
+};
 
 function generatePlanNumber() {
   const year = new Date().getFullYear();
@@ -185,6 +196,7 @@ export async function createProduction(req, res, next) {
     const existingPlans = await Production.find({
       order: orderDoc._id,
       product: productDoc._id,
+      status: { $ne: 'Cancelled' },
     }).select('plannedQuantity');
 
     const alreadyPlanned = existingPlans.reduce((sum, p) => sum + p.plannedQuantity, 0);
@@ -347,49 +359,129 @@ export async function updateProductionStatus(req, res, next) {
         throw error;
       }
 
+      if (production.status === 'Cancelled') {
+        const error = new Error('Cancelled production plans cannot be modified or processed.');
+        error.statusCode = 400;
+        throw error;
+      }
+
+      if (production.status === 'Completed') {
+        const error = new Error('Completed production plans cannot be changed.');
+        error.statusCode = 400;
+        throw error;
+      }
+
+      if (status === production.status) {
+        const error = new Error(`Production plan is already in '${status}' status.`);
+        error.statusCode = 400;
+        throw error;
+      }
+
+      if (status === 'Completed') {
+        const checks = await QualityCheck.find({ production: production._id })
+          .select('acceptedQuantity reworkQuantity reworkInspectedQuantity reworkStatus')
+          .session(session);
+        const totalAccepted = checks.reduce((sum, c) => sum + c.acceptedQuantity, 0);
+        const openRework = checks.reduce((sum, c) => {
+          if (['Pending Rework', 'In Rework'].includes(c.reworkStatus)) {
+            return sum + Math.max(0, c.reworkQuantity - (c.reworkInspectedQuantity || 0));
+          }
+          return sum;
+        }, 0);
+
+        if (
+          production.status !== 'Quality Check' ||
+          totalAccepted < production.plannedQuantity ||
+          openRework > 0
+        ) {
+          const error = new Error(
+            'Production cannot be marked Completed until quality inspection passes for the planned quantity.'
+          );
+          error.statusCode = 400;
+          throw error;
+        }
+      } else {
+        const allowedNext = VALID_PRODUCTION_TRANSITIONS[production.status] || [];
+        if (!allowedNext.includes(status)) {
+          const error = new Error(
+            `Invalid status transition from '${production.status}' to '${status}'. Allowed next stages: ${allowedNext.join(', ') || 'none'}.`
+          );
+          error.statusCode = 400;
+          throw error;
+        }
+      }
+
       if (production.completedQuantity > production.plannedQuantity) {
         const error = new Error('Completed quantity cannot exceed planned quantity.');
         error.statusCode = 400;
         throw error;
       }
 
+      if (status === 'Quality Check' && production.completedQuantity < production.plannedQuantity) {
+        const error = new Error(
+          `Cannot move to Quality Check before production work is completed (${production.completedQuantity}/${production.plannedQuantity} units finished).`
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+
       const needsMaterialConsumption =
-        ['In Progress', 'Quality Check', 'Completed'].includes(status) &&
+        status === 'In Progress' &&
         !production.materialsConsumed &&
         production.materialRequirements.length > 0;
 
-      if (status === 'Ready' || needsMaterialConsumption) {
-        const availability = await computeMaterialAvailability(
-          production.materialRequirements,
-          session
-        );
-
-        if (!availability.allAvailable) {
-          const shortageSummary = availability.shortages
-            .map((s) => `${s.materialName} (need ${s.recommendedOrderQuantity} ${s.unit} more)`)
-            .join(', ');
-          const error = new Error(
-            `Insufficient raw materials to proceed: ${shortageSummary}.`
+      if (status === 'Ready' || status === 'In Progress') {
+        if (!production.materialsConsumed) {
+          const availability = await computeMaterialAvailability(
+            production.materialRequirements,
+            session
           );
-          error.statusCode = 400;
-          throw error;
+
+          if (!availability.allAvailable) {
+            const shortageSummary = availability.shortages
+              .map((s) => `${s.materialName} (need ${s.recommendedOrderQuantity} ${s.unit} more)`)
+              .join(', ');
+            const error = new Error(
+              `Insufficient raw materials to proceed: ${shortageSummary}.`
+            );
+            error.statusCode = 400;
+            throw error;
+          }
         }
 
         if (needsMaterialConsumption) {
-          for (const reqItem of production.materialRequirements) {
-            if (reqItem.requiredQuantity <= 0) continue;
-            await recordStockOut({
-              materialId: reqItem.material,
-              quantity: reqItem.requiredQuantity,
-              reason: `Material consumed for production ${production.planNumber}`,
-              referenceId: production.planNumber,
-              referenceType: 'Production',
-              userId: req.user._id,
-              session,
-            });
+          // Atomic single-consumption guard against concurrent requests
+          const claimed = await Production.findOneAndUpdate(
+            { _id: production._id, materialsConsumed: false },
+            { $set: { materialsConsumed: true, materialsConsumedAt: new Date() } },
+            { session, new: true }
+          );
+
+          if (claimed) {
+            try {
+              for (const reqItem of production.materialRequirements) {
+                if (reqItem.requiredQuantity <= 0) continue;
+                await recordStockOut({
+                  materialId: reqItem.material,
+                  quantity: reqItem.requiredQuantity,
+                  reason: `Material consumed for production ${production.planNumber}`,
+                  referenceId: production.planNumber,
+                  referenceType: 'Production',
+                  userId: req.user._id,
+                  session,
+                });
+              }
+              production.materialsConsumed = true;
+              production.materialsConsumedAt = claimed.materialsConsumedAt;
+            } catch (consumeErr) {
+              if (!session) {
+                await Production.findByIdAndUpdate(production._id, {
+                  $set: { materialsConsumed: false, materialsConsumedAt: null },
+                });
+              }
+              throw consumeErr;
+            }
           }
-          production.materialsConsumed = true;
-          production.materialsConsumedAt = new Date();
         }
       }
 
@@ -405,12 +497,26 @@ export async function updateProductionStatus(req, res, next) {
 
       const orderDoc = await Order.findById(production.order).session(session);
       if (orderDoc && !['Delivered', 'Cancelled'].includes(orderDoc.status)) {
-        if (status === 'In Progress' && ['Confirmed', 'Material Procurement'].includes(orderDoc.status)) {
+        if (
+          status === 'In Progress' &&
+          ['Confirmed', 'Processing', 'Material Procurement'].includes(orderDoc.status)
+        ) {
           orderDoc.status = 'In Production';
           await orderDoc.save(session ? { session } : {});
-        } else if (status === 'Quality Check' && orderDoc.status === 'In Production') {
-          orderDoc.status = 'Quality Check';
-          await orderDoc.save(session ? { session } : {});
+        } else if (status === 'Quality Check') {
+          const siblingPlans = await Production.find({
+            order: orderDoc._id,
+            status: { $ne: 'Cancelled' },
+          })
+            .select('status')
+            .session(session);
+          const allAtQcOrDone =
+            siblingPlans.length > 0 &&
+            siblingPlans.every((p) => ['Quality Check', 'Completed'].includes(p.status));
+          if (allAtQcOrDone && orderDoc.status === 'In Production') {
+            orderDoc.status = 'Quality Check';
+            await orderDoc.save(session ? { session } : {});
+          }
         }
       }
 

@@ -7,6 +7,7 @@ export const PRODUCTION_STATUSES = [
   'In Progress',
   'Quality Check',
   'Completed',
+  'Cancelled',
 ];
 
 const materialRequirementSchema = new mongoose.Schema(

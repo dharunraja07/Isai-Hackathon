@@ -323,11 +323,11 @@ export default function Payments() {
                     <div className="flex items-center justify-between gap-2 rounded-xl bg-[#F0E9DC]/70 border border-[#E3D8C8] p-3 text-xs">
                       <span className="text-[#78716C]">
                         {pay.paymentType === 'Piece-rate'
-                          ? `${pay.paybleUnits || pay.payableUnits || 0} units`
-                          : `${pay.workingDays || 0} days`}
+                          ? `${pay.payableUnits ?? 0} units × ${formatCurrency(pay.ratePerUnit || 0)}`
+                          : `${pay.eligibleWorkingDays ?? 0} days × ${formatCurrency(pay.dailyWageRate || 0)}`}
                       </span>
                       <span className="text-base font-bold text-[#292524]">
-                        {formatCurrency(pay.totalAmount)}
+                        {formatCurrency(pay.amount)}
                       </span>
                     </div>
 
@@ -390,11 +390,11 @@ export default function Payments() {
                         </td>
                         <td className="px-4 py-3 text-xs text-[#78716C]">
                           {pay.paymentType === 'Piece-rate'
-                            ? `${pay.paybleUnits || pay.payableUnits || 0} units`
-                            : `${pay.workingDays || 0} working days`}
+                            ? `${pay.payableUnits ?? 0} units × ${formatCurrency(pay.ratePerUnit || 0)}`
+                            : `${pay.eligibleWorkingDays ?? 0} days × ${formatCurrency(pay.dailyWageRate || 0)}`}
                         </td>
                         <td className="px-4 py-3 font-bold text-[#292524]">
-                          {formatCurrency(pay.totalAmount)}
+                          {formatCurrency(pay.amount)}
                         </td>
                         <td className="px-4 py-3">
                           <span
@@ -584,11 +584,13 @@ export default function Payments() {
           {preview && (
             <div className="p-3.5 rounded-2xl bg-[#F0E9DC]/70 border border-[#E3D8C8] text-xs space-y-1">
               <p className="font-bold text-[#8B4513] text-sm">
-                Calculated Payout: {formatCurrency(preview.totalAmount)}
+                Calculated Payout: {formatCurrency(preview.amount)}
               </p>
               <p className="text-[#78716C]">
-                {preview.paymentType} • Units: {preview.payableUnits ?? 0} • Days:{' '}
-                {preview.workingDays ?? 0}
+                {preview.paymentType} •{' '}
+                {preview.paymentType === 'Piece-rate'
+                  ? `${preview.payableUnits ?? 0} units × ${formatCurrency(preview.ratePerUnit || 0)}`
+                  : `${preview.eligibleWorkingDays ?? 0} eligible days × ${formatCurrency(preview.dailyWageRate || 0)}`}
               </p>
             </div>
           )}
@@ -642,6 +644,12 @@ export default function Payments() {
 
             <div className="p-3.5 rounded-2xl bg-[#F0E9DC]/70 border border-[#E3D8C8] text-xs space-y-1.5">
               <div className="flex justify-between">
+                <span className="text-[#78716C]">Receipt #</span>
+                <span className="font-mono font-semibold text-[#292524]">
+                  {receiptPayment.paymentNumber}
+                </span>
+              </div>
+              <div className="flex justify-between">
                 <span className="text-[#78716C]">Artisan Name</span>
                 <span className="font-semibold text-[#292524]">
                   {receiptPayment.artisan?.name}
@@ -658,6 +666,14 @@ export default function Payments() {
                 </span>
               </div>
               <div className="flex justify-between">
+                <span className="text-[#78716C]">Calculation</span>
+                <span className="font-semibold text-[#292524]">
+                  {receiptPayment.paymentType === 'Piece-rate'
+                    ? `${receiptPayment.payableUnits ?? 0} units × ${formatCurrency(receiptPayment.ratePerUnit || 0)}`
+                    : `${receiptPayment.eligibleWorkingDays ?? 0} days × ${formatCurrency(receiptPayment.dailyWageRate || 0)}`}
+                </span>
+              </div>
+              <div className="flex justify-between">
                 <span className="text-[#78716C]">Remarks</span>
                 <span className="text-[#292524]">{receiptPayment.notes || 'Standard payout'}</span>
               </div>
@@ -666,7 +682,7 @@ export default function Payments() {
             <div className="flex items-center justify-between p-4 rounded-2xl bg-[#FFFCF5] border border-[#E3D8C8]">
               <span className="text-sm font-semibold text-[#78716C]">Net Wage Paid / Payable</span>
               <span className="text-xl font-bold text-[#52796F]">
-                {formatCurrency(receiptPayment.totalAmount)}
+                {formatCurrency(receiptPayment.amount)}
               </span>
             </div>
 

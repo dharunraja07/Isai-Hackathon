@@ -94,6 +94,14 @@ export async function createAssignment(req, res, next) {
       });
     }
 
+    if (['Cancelled', 'Completed', 'Quality Check'].includes(productionDoc.status)) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot assign artisans to a production plan in '${productionDoc.status}' status.`,
+        data: null,
+      });
+    }
+
     if (!artisanDoc || !artisanDoc.isActive) {
       return res.status(404).json({
         success: false,
@@ -198,6 +206,38 @@ export async function updateAssignmentProgress(req, res, next) {
       });
     }
 
+    const parentProduction = await Production.findById(assignment.production);
+    if (!parentProduction) {
+      return res.status(404).json({
+        success: false,
+        message: 'Associated production plan not found.',
+        data: null,
+      });
+    }
+
+    if (['Cancelled', 'Completed'].includes(parentProduction.status)) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot log unit progress when production plan is '${parentProduction.status}'.`,
+        data: null,
+      });
+    }
+
+    const otherAssignments = await WorkAssignment.find({
+      production: assignment.production,
+      _id: { $ne: assignment._id },
+    }).select('completedQuantity');
+    const otherCompleted = otherAssignments.reduce((sum, a) => sum + a.completedQuantity, 0);
+    const totalCompleted = otherCompleted + roundedCompleted;
+
+    if (totalCompleted > parentProduction.plannedQuantity) {
+      return res.status(400).json({
+        success: false,
+        message: `Total completed quantity (${totalCompleted}) cannot exceed planned quantity (${parentProduction.plannedQuantity}).`,
+        data: null,
+      });
+    }
+
     assignment.completedQuantity = roundedCompleted;
     if (roundedCompleted === 0) {
       assignment.status = 'Assigned';
@@ -209,16 +249,9 @@ export async function updateAssignmentProgress(req, res, next) {
 
     await assignment.save();
 
-    const allAssignments = await WorkAssignment.find({
-      production: assignment.production,
-    }).select('completedQuantity');
-
-    const totalCompleted = allAssignments.reduce((sum, a) => sum + a.completedQuantity, 0);
-    const productionDoc = await Production.findById(assignment.production);
-    if (productionDoc) {
-      productionDoc.completedQuantity = Math.min(totalCompleted, productionDoc.plannedQuantity);
-      await productionDoc.save();
-    }
+    parentProduction.completedQuantity = totalCompleted;
+    await parentProduction.save();
+    const productionDoc = parentProduction;
 
     await assignment.populate([
       {

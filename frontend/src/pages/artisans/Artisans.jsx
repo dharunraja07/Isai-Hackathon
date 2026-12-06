@@ -545,7 +545,7 @@ export default function Artisans() {
                       >
                         <div>
                           <p className="font-semibold text-[#292524]">
-                            {formatCurrency(pay.totalAmount)}
+                            {formatCurrency(pay.amount)}
                           </p>
                           <p className="text-[#78716C]">
                             {formatDate(pay.periodStart)} – {formatDate(pay.periodEnd)}

@@ -24,6 +24,22 @@ export async function protect(req, res, next) {
       });
     }
 
+    if (user.approvalStatus === 'Pending') {
+      return res.status(403).json({
+        success: false,
+        message: 'Your account is pending administrator approval.',
+        data: null,
+      });
+    }
+
+    if (user.approvalStatus === 'Rejected') {
+      return res.status(403).json({
+        success: false,
+        message: 'Your account registration was rejected. Contact an administrator.',
+        data: null,
+      });
+    }
+
     if (!user.isActive) {
       return res.status(403).json({
         success: false,

@@ -132,6 +132,12 @@ async function computeAuthoritativeWages(input) {
         ? overrideDailyWage
         : 0;
 
+  if (!Number.isFinite(dailyWageRate) || dailyWageRate <= 0) {
+    const err = new Error('A positive daily wage rate is required to compute daily wage payouts.');
+    err.statusCode = 400;
+    throw err;
+  }
+
   const amount = Number((eligibleWorkingDays * dailyWageRate).toFixed(2));
 
   return {

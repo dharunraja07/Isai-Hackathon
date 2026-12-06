@@ -32,6 +32,7 @@ const PRODUCTION_STATUSES = [
   'In Progress',
   'Quality Check',
   'Completed',
+  'Cancelled',
 ];
 
 const WORKFLOW_STAGES = [
@@ -51,6 +52,7 @@ const PLAN_BADGE = {
   'In Progress': 'bg-[#8B4513]/20 text-[#8B4513]',
   'Quality Check': 'bg-[#52796F]/15 text-[#52796F]',
   Completed: 'bg-[#52796F] text-white',
+  Cancelled: 'bg-[#DC2626]/15 text-[#DC2626]',
 };
 
 const ASSIGNMENT_BADGE = {
@@ -1168,13 +1170,13 @@ export default function Production() {
                   <History className="w-3.5 h-3.5" />
                   Stage Audit Log
                 </p>
-                {(detailData.production.stageHistory || []).length === 0 ? (
+                {(detailData.production.history || []).length === 0 ? (
                   <p className="text-xs text-[#78716C]">No stage logs yet.</p>
                 ) : (
-                  <div className="space-y-1.5 text-xs">
-                    {detailData.production.stageHistory.map((h, i) => (
+                  <div className="space-y-1.5 text-xs max-h-48 overflow-y-auto">
+                    {detailData.production.history.map((h, i) => (
                       <div key={i} className="p-2 rounded-xl bg-[#F0E9DC]/50 border border-[#E3D8C8]">
-                        <span className="font-semibold text-[#8B4513]">{h.stage}</span>
+                        <span className="font-semibold text-[#8B4513]">{h.status}</span>
                         {h.note && <span className="text-[#292524]"> — {h.note}</span>}
                         <p className="text-[11px] text-[#78716C]">{formatDate(h.updatedAt)}</p>
                       </div>

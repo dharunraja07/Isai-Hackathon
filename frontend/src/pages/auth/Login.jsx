@@ -51,10 +51,19 @@ export default function Login() {
     }
   }
 
-  function fillDemo(account) {
+  async function quickLogin(account) {
     setEmail(account.email);
     setPassword(account.password);
     setError('');
+    setSubmitting(true);
+    try {
+      await login({ email: account.email, password: account.password });
+      navigate(redirectPath, { replace: true });
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to sign in. Check your credentials.');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -191,15 +200,16 @@ export default function Login() {
 
           <div className="mt-6 pt-5 border-t border-[#E3D8C8]">
             <p className="text-xs font-medium text-[#78716C] text-center mb-2.5">
-              Quick Fill Demo Accounts
+              One-Tap Demo Login
             </p>
             <div className="grid grid-cols-3 gap-2">
               {DEMO_ACCOUNTS.map((acc) => (
                 <button
                   key={acc.label}
                   type="button"
-                  onClick={() => fillDemo(acc)}
-                  className="px-2.5 py-2 rounded-xl border border-[#E3D8C8] bg-[#F0E9DC]/60 text-xs font-medium text-[#292524] hover:bg-[#F0E9DC] transition cursor-pointer"
+                  disabled={submitting}
+                  onClick={() => quickLogin(acc)}
+                  className="px-2.5 py-2 rounded-xl border border-[#E3D8C8] bg-[#F0E9DC]/60 text-xs font-medium text-[#292524] hover:bg-[#F0E9DC] disabled:opacity-50 transition cursor-pointer"
                 >
                   {acc.label}
                 </button>

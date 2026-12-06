@@ -72,6 +72,10 @@ const artisanSchema = new mongoose.Schema(
 );
 
 artisanSchema.index({ name: 'text', phone: 'text', skills: 'text' });
+artisanSchema.index(
+  { user: 1 },
+  { unique: true, partialFilterExpression: { user: { $type: 'objectId' } } }
+);
 
 const Artisan = mongoose.model('Artisan', artisanSchema);
 

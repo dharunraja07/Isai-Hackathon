@@ -42,14 +42,23 @@ export async function getQualityChecks(req, res, next) {
         {
           $group: {
             _id: null,
-            totalInspected: { $sum: '$inspectedQuantity' },
+            totalInspected: {
+              $sum: {
+                $cond: [{ $ne: ['$inspectionType', 'Rework'] }, '$inspectedQuantity', 0],
+              },
+            },
             totalAccepted: { $sum: '$acceptedQuantity' },
             totalRejected: { $sum: '$rejectedQuantity' },
             pendingRework: {
               $sum: {
                 $cond: [
                   { $in: ['$reworkStatus', ['Pending Rework', 'In Rework']] },
-                  '$reworkQuantity',
+                  {
+                    $max: [
+                      0,
+                      { $subtract: ['$reworkQuantity', { $ifNull: ['$reworkInspectedQuantity', 0] }] },
+                    ],
+                  },
                   0,
                 ],
               },
@@ -65,9 +74,10 @@ export async function getQualityChecks(req, res, next) {
       totalRejected: 0,
       pendingRework: 0,
     };
+    const totalEvaluated = summary.totalAccepted + summary.totalRejected;
     const overallDefectPercentage =
-      summary.totalInspected > 0
-        ? Number(((summary.totalRejected / summary.totalInspected) * 100).toFixed(2))
+      totalEvaluated > 0
+        ? Number(((summary.totalRejected / totalEvaluated) * 100).toFixed(2))
         : 0;
 
     return res.status(200).json({
@@ -100,6 +110,8 @@ export async function createQualityCheck(req, res, next) {
 
     const {
       production,
+      inspectionType,
+      parentQualityCheck,
       inspectedQuantity,
       acceptedQuantity,
       rejectedQuantity,
@@ -118,6 +130,82 @@ export async function createQualityCheck(req, res, next) {
         throw error;
       }
 
+      if (productionDoc.status !== 'Quality Check') {
+        const error = new Error(
+          `Quality inspection can only be recorded when the production plan is in 'Quality Check' stage (current status: '${productionDoc.status}').`
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+
+      // Guard against accidental duplicate submissions within 10 seconds
+      const tenSecondsAgo = new Date(Date.now() - 10000);
+      const recentDuplicate = await QualityCheck.findOne({
+        production: productionDoc._id,
+        inspectionType,
+        inspectedQuantity,
+        acceptedQuantity,
+        rejectedQuantity,
+        inspectedBy: req.user._id,
+        createdAt: { $gte: tenSecondsAgo },
+      }).session(session);
+
+      if (recentDuplicate) {
+        const error = new Error(
+          'Duplicate quality inspection submission detected. Please wait or review existing inspections.'
+        );
+        error.statusCode = 409;
+        throw error;
+      }
+
+      let parentCheckDoc = null;
+      if (inspectionType === 'Initial') {
+        const priorInitialChecks = await QualityCheck.find({
+          production: productionDoc._id,
+          inspectionType: { $ne: 'Rework' },
+        })
+          .select('inspectedQuantity')
+          .session(session);
+
+        const alreadyInspected = priorInitialChecks.reduce((s, c) => s + c.inspectedQuantity, 0);
+        const remainingUninspected = Math.max(
+          0,
+          productionDoc.completedQuantity - alreadyInspected
+        );
+
+        if (inspectedQuantity > remainingUninspected) {
+          const error = new Error(
+            `Cannot inspect ${inspectedQuantity} unit(s). Only ${remainingUninspected} of ${productionDoc.completedQuantity} completed units remain uninspected for ${productionDoc.planNumber}.`
+          );
+          error.statusCode = 400;
+          throw error;
+        }
+      } else {
+        // Rework inspection validates against a specific parent check's open rework balance
+        parentCheckDoc = await QualityCheck.findById(parentQualityCheck).session(session);
+        if (!parentCheckDoc || String(parentCheckDoc.production) !== String(productionDoc._id)) {
+          const error = new Error('Referenced rework inspection record not found for this production plan.');
+          error.statusCode = 404;
+          throw error;
+        }
+        if (parentCheckDoc.reworkQuantity <= 0 || parentCheckDoc.reworkStatus === 'Rework Completed') {
+          const error = new Error('This quality record has no pending rework units to inspect.');
+          error.statusCode = 400;
+          throw error;
+        }
+        const remainingRework = Math.max(
+          0,
+          parentCheckDoc.reworkQuantity - (parentCheckDoc.reworkInspectedQuantity || 0)
+        );
+        if (inspectedQuantity > remainingRework) {
+          const error = new Error(
+            `Cannot inspect ${inspectedQuantity} reworked unit(s). Only ${remainingRework} unit(s) remain pending rework inspection.`
+          );
+          error.statusCode = 400;
+          throw error;
+        }
+      }
+
       const defectPercentage = Number(((rejectedQuantity / inspectedQuantity) * 100).toFixed(2));
       const reworkStatus = rejectedQuantity > 0 && reworkQuantity > 0 ? 'Pending Rework' : 'None';
 
@@ -125,6 +213,8 @@ export async function createQualityCheck(req, res, next) {
         [
           {
             production: productionDoc._id,
+            inspectionType,
+            parentQualityCheck: parentCheckDoc ? parentCheckDoc._id : null,
             inspectedQuantity,
             acceptedQuantity,
             rejectedQuantity,
@@ -141,6 +231,16 @@ export async function createQualityCheck(req, res, next) {
         session ? { session } : {}
       );
 
+      if (parentCheckDoc) {
+        parentCheckDoc.reworkInspectedQuantity =
+          (parentCheckDoc.reworkInspectedQuantity || 0) + inspectedQuantity;
+        parentCheckDoc.reworkStatus =
+          parentCheckDoc.reworkInspectedQuantity >= parentCheckDoc.reworkQuantity
+            ? 'Rework Completed'
+            : 'In Rework';
+        await parentCheckDoc.save(session ? { session } : {});
+      }
+
       if (acceptedQuantity > 0) {
         await Product.findByIdAndUpdate(
           productionDoc.product,
@@ -150,12 +250,19 @@ export async function createQualityCheck(req, res, next) {
       }
 
       const allChecks = await QualityCheck.find({ production: productionDoc._id })
-        .select('acceptedQuantity')
+        .select('acceptedQuantity reworkQuantity reworkInspectedQuantity reworkStatus')
         .session(session);
       const totalAcceptedForPlan = allChecks.reduce((sum, c) => sum + c.acceptedQuantity, 0);
+      const openReworkRemaining = allChecks.reduce((sum, c) => {
+        if (['Pending Rework', 'In Rework'].includes(c.reworkStatus)) {
+          return sum + Math.max(0, c.reworkQuantity - (c.reworkInspectedQuantity || 0));
+        }
+        return sum;
+      }, 0);
 
       if (
         totalAcceptedForPlan >= productionDoc.plannedQuantity &&
+        openReworkRemaining === 0 &&
         productionDoc.status !== 'Completed'
       ) {
         productionDoc.status = 'Completed';
@@ -167,7 +274,10 @@ export async function createQualityCheck(req, res, next) {
         });
         await productionDoc.save(session ? { session } : {});
 
-        const orderPlans = await Production.find({ order: productionDoc.order })
+        const orderPlans = await Production.find({
+          order: productionDoc.order,
+          status: { $ne: 'Cancelled' },
+        })
           .select('status')
           .session(session);
         const allOrderPlansDone =
@@ -191,7 +301,7 @@ export async function createQualityCheck(req, res, next) {
     await qualityCheck.populate([
       {
         path: 'production',
-        select: 'planNumber plannedQuantity status product order',
+        select: 'planNumber plannedQuantity completedQuantity status product order',
         populate: [
           { path: 'product', select: 'name unit finishedStock' },
           { path: 'order', select: 'orderNumber status' },
@@ -229,17 +339,8 @@ export async function updateReworkStatus(req, res, next) {
       });
     }
 
-    const update = { reworkStatus };
-    if (typeof remarks === 'string' && remarks.trim()) {
-      update.remarks = remarks.trim();
-    }
-
-    const qualityCheck = await QualityCheck.findByIdAndUpdate(req.params.id, update, {
-      new: true,
-      runValidators: true,
-    });
-
-    if (!qualityCheck) {
+    const existingCheck = await QualityCheck.findById(req.params.id);
+    if (!existingCheck) {
       return res.status(404).json({
         success: false,
         message: 'Quality inspection record not found.',
@@ -247,10 +348,28 @@ export async function updateReworkStatus(req, res, next) {
       });
     }
 
+    if (
+      reworkStatus === 'Rework Completed' &&
+      (existingCheck.reworkInspectedQuantity || 0) < existingCheck.reworkQuantity
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          'Reworked products must pass a Rework Quality Inspection before marking Rework Completed.',
+        data: null,
+      });
+    }
+
+    existingCheck.reworkStatus = reworkStatus;
+    if (typeof remarks === 'string' && remarks.trim()) {
+      existingCheck.remarks = remarks.trim();
+    }
+    await existingCheck.save();
+
     return res.status(200).json({
       success: true,
       message: 'Rework status updated successfully',
-      data: { qualityCheck },
+      data: { qualityCheck: existingCheck },
     });
   } catch (error) {
     next(error);

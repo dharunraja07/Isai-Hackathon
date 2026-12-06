@@ -1,4 +1,4 @@
-const PUBLIC_REGISTRATION_ROLES = ['Manager', 'Artisan'];
+const PUBLIC_REGISTRATION_ROLES = ['Artisan'];
 
 export function validateRegisterInput(body = {}) {
   const errors = [];
@@ -6,7 +6,7 @@ export function validateRegisterInput(body = {}) {
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const password = typeof body.password === 'string' ? body.password : '';
   const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
-  const role = typeof body.role === 'string' && body.role.trim() ? body.role.trim() : 'Artisan';
+  const requestedRole = typeof body.role === 'string' && body.role.trim() ? body.role.trim() : 'Artisan';
 
   if (name.length < 2) {
     errors.push('Name must be at least 2 characters long.');
@@ -17,14 +17,65 @@ export function validateRegisterInput(body = {}) {
   if (password.length < 6) {
     errors.push('Password must be at least 6 characters long.');
   }
-  if (!PUBLIC_REGISTRATION_ROLES.includes(role)) {
-    errors.push('Role must be either Manager or Artisan during registration.');
+  if (!PUBLIC_REGISTRATION_ROLES.includes(requestedRole)) {
+    errors.push('Public registration only allows Artisan accounts. Manager accounts must be created by an Admin.');
   }
 
   return {
     isValid: errors.length === 0,
     errors,
-    data: { name, email, password, phone, role },
+    // Never trust client-supplied role during public registration
+    data: { name, email, password, phone, role: 'Artisan' },
+  };
+}
+
+export function validateCreateManagerInput(body = {}) {
+  const errors = [];
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+
+  if (name.length < 2) {
+    errors.push('Manager name must be at least 2 characters long.');
+  }
+  if (!/^\S+@\S+\.\S+$/.test(email)) {
+    errors.push('A valid email address is required.');
+  }
+  if (password.length < 6) {
+    errors.push('Password must be at least 6 characters long.');
+  }
+  if (body.role && String(body.role).trim() !== 'Manager') {
+    errors.push('This endpoint can only create Manager accounts.');
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+    data: { name, email, password, phone, role: 'Manager' },
+  };
+}
+
+export function validateProfileUpdateInput(body = {}) {
+  const errors = [];
+  const name = typeof body.name === 'string' ? body.name.trim() : undefined;
+  const phone = typeof body.phone === 'string' ? body.phone.trim() : undefined;
+
+  if (body.role !== undefined || body.isActive !== undefined || body.approvalStatus !== undefined) {
+    errors.push('Role, activation status, and approval status cannot be modified through profile update.');
+  }
+
+  if (name !== undefined && name.length < 2) {
+    errors.push('Name must be at least 2 characters long.');
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+    data: {
+      ...(name !== undefined ? { name } : {}),
+      ...(phone !== undefined ? { phone } : {}),
+    },
   };
 }
 

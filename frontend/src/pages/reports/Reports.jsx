@@ -80,11 +80,12 @@ export default function Reports() {
   function exportPaymentsCsv() {
     downloadCsv(
       'kottravai-erp-payments-report.csv',
-      ['Artisan', 'Type', 'Amount (INR)', 'Status'],
+      ['Payment #', 'Artisan', 'Type', 'Amount (INR)', 'Status'],
       payments.map((p) => [
+        p.paymentNumber || '',
         p.artisan?.name || '',
         p.paymentType,
-        p.totalAmount,
+        p.amount,
         p.paymentStatus,
       ])
     );

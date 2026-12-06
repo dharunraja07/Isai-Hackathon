@@ -1,11 +1,20 @@
 import { ARTISAN_PAYMENT_TYPES } from '../models/Artisan.js';
 import { ATTENDANCE_STATUSES } from '../models/Attendance.js';
 import { REJECTION_POLICIES } from '../models/Payment.js';
+import { INSPECTION_TYPES } from '../models/QualityCheck.js';
 import { isValidObjectId } from '../utils/apiHelpers.js';
 
 export function validateQualityInput(body = {}) {
   const errors = [];
   const production = typeof body.production === 'string' ? body.production.trim() : '';
+  const inspectionType =
+    typeof body.inspectionType === 'string' && body.inspectionType.trim()
+      ? body.inspectionType.trim()
+      : 'Initial';
+  const parentQualityCheck =
+    typeof body.parentQualityCheck === 'string' && body.parentQualityCheck.trim()
+      ? body.parentQualityCheck.trim()
+      : null;
   const inspectedQuantity = Number(body.inspectedQuantity);
   const acceptedQuantity = Number(body.acceptedQuantity);
   const rejectedQuantity = Number(body.rejectedQuantity);
@@ -25,6 +34,12 @@ export function validateQualityInput(body = {}) {
   if (!isValidObjectId(production)) {
     errors.push('A valid production plan ID is required.');
   }
+  if (!INSPECTION_TYPES.includes(inspectionType)) {
+    errors.push(`Inspection type must be one of: ${INSPECTION_TYPES.join(', ')}.`);
+  }
+  if (inspectionType === 'Rework' && !isValidObjectId(parentQualityCheck)) {
+    errors.push('A valid parent quality check ID is required for rework inspection.');
+  }
   if (!Number.isFinite(inspectedQuantity) || inspectedQuantity < 1) {
     errors.push('Inspected quantity must be at least 1.');
   }
@@ -38,9 +53,9 @@ export function validateQualityInput(body = {}) {
     Number.isFinite(inspectedQuantity) &&
     Number.isFinite(acceptedQuantity) &&
     Number.isFinite(rejectedQuantity) &&
-    acceptedQuantity + rejectedQuantity > inspectedQuantity
+    Math.floor(acceptedQuantity) + Math.floor(rejectedQuantity) !== Math.floor(inspectedQuantity)
   ) {
-    errors.push('Accepted quantity plus rejected quantity cannot exceed inspected quantity.');
+    errors.push('Accepted quantity plus rejected quantity must equal inspected quantity.');
   }
   if (!Number.isFinite(reworkQuantity) || reworkQuantity < 0 || reworkQuantity > rejectedQuantity) {
     errors.push('Rework quantity must be between 0 and rejected quantity.');
@@ -54,6 +69,8 @@ export function validateQualityInput(body = {}) {
     errors,
     data: {
       production,
+      inspectionType,
+      parentQualityCheck,
       inspectedQuantity: Math.floor(inspectedQuantity),
       acceptedQuantity: Math.floor(acceptedQuantity),
       rejectedQuantity: Math.floor(rejectedQuantity),

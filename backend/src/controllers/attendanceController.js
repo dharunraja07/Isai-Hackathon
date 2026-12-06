@@ -5,6 +5,7 @@ import {
   isValidObjectId,
   parsePagination,
 } from '../utils/apiHelpers.js';
+import { runWithTransaction } from '../utils/transactionHelper.js';
 import { normalizeUtcDate, validateAttendanceRecord } from '../validators/workforceValidator.js';
 
 export async function getAttendance(req, res, next) {
@@ -51,7 +52,7 @@ export async function getAttendance(req, res, next) {
 
     const [attendance, total, allMatching] = await Promise.all([
       Attendance.find(filter)
-        .populate('artisan', 'name phone paymentType dailyWage')
+        .populate('artisan', 'name phone paymentType dailyWage photo artisanCode')
         .sort({ date: -1, createdAt: -1 })
         .skip(skip)
         .limit(limit),
@@ -100,7 +101,10 @@ export async function markAttendance(req, res, next) {
       });
     }
 
+    // Phase 1: Validate every incoming record structure and status before any DB writes
     const validatedRecords = [];
+    const seenKeys = new Map();
+
     for (let i = 0; i < rawRecords.length; i += 1) {
       const check = validateAttendanceRecord(rawRecords[i]);
       if (!check.isValid) {
@@ -110,55 +114,142 @@ export async function markAttendance(req, res, next) {
           data: null,
         });
       }
-      validatedRecords.push({ ...check.data, markedBy: req.user._id });
-    }
 
-    const savedRecords = [];
-    for (const rec of validatedRecords) {
-      const artisanExists = await Artisan.exists({ _id: rec.artisan });
-      if (!artisanExists) {
-        return res.status(404).json({
+      const isoDay = check.data.date.toISOString().slice(0, 10);
+      const batchKey = `${check.data.artisan}|${isoDay}`;
+      if (seenKeys.has(batchKey)) {
+        return res.status(400).json({
           success: false,
-          message: `Artisan not found: ${rec.artisan}`,
+          message: `Record ${i + 1}: Duplicate artisan and date (${isoDay}) in the same batch (already appears at Record ${seenKeys.get(batchKey)}).`,
           data: null,
         });
       }
+      seenKeys.set(batchKey, i + 1);
 
-      if (overwrite) {
-        const upserted = await Attendance.findOneAndUpdate(
-          { artisan: rec.artisan, date: rec.date },
-          { $set: rec },
-          { new: true, upsert: true, runValidators: true }
-        ).populate('artisan', 'name phone paymentType');
-        savedRecords.push(upserted);
-      } else {
-        try {
-          const created = await Attendance.create(rec);
-          await created.populate('artisan', 'name phone paymentType');
-          savedRecords.push(created);
-        } catch (err) {
-          if (err.code === 11000) {
-            return res.status(409).json({
-              success: false,
-              message: `Attendance already marked for this artisan on ${rec.date
-                .toISOString()
-                .slice(0, 10)}.`,
-              data: null,
-            });
-          }
-          throw err;
+      validatedRecords.push({
+        index: i + 1,
+        isoDay,
+        ...check.data,
+        markedBy: req.user._id,
+      });
+    }
+
+    // Phase 2: Verify all referenced Artisan IDs exist in one batch check
+    const uniqueArtisanIds = Array.from(new Set(validatedRecords.map((r) => r.artisan)));
+    const existingArtisans = await Artisan.find({ _id: { $in: uniqueArtisanIds } }).select('_id');
+    const existingArtisanSet = new Set(existingArtisans.map((a) => String(a._id)));
+
+    for (const rec of validatedRecords) {
+      if (!existingArtisanSet.has(String(rec.artisan))) {
+        return res.status(404).json({
+          success: false,
+          message: `Record ${rec.index}: Artisan not found (${rec.artisan}). Batch aborted with zero records saved.`,
+          data: null,
+        });
+      }
+    }
+
+    // Phase 3: Check existing DB attendance conflicts upfront
+    const pairFilters = validatedRecords.map((r) => ({ artisan: r.artisan, date: r.date }));
+    const existingDocs = await Attendance.find({ $or: pairFilters }).lean();
+    const existingByPair = new Map(
+      existingDocs.map((doc) => [`${doc.artisan}|${doc.date.toISOString().slice(0, 10)}`, doc])
+    );
+
+    if (!overwrite) {
+      for (const rec of validatedRecords) {
+        const key = `${rec.artisan}|${rec.isoDay}`;
+        if (existingByPair.has(key)) {
+          return res.status(409).json({
+            success: false,
+            message: `Record ${rec.index}: Attendance already marked for artisan ${rec.artisan} on ${rec.isoDay}. Batch aborted with zero records saved.`,
+            data: null,
+          });
         }
       }
     }
 
+    // Phase 4: Atomic commit (uses MongoDB transaction on replica sets, plus compensating rollback on standalone)
+    const savedIds = await runWithTransaction(async (session) => {
+      const insertedIds = [];
+      const overwrittenBackups = [];
+
+      try {
+        const resultIds = [];
+        for (const rec of validatedRecords) {
+          const payload = {
+            artisan: rec.artisan,
+            date: rec.date,
+            status: rec.status,
+            checkIn: rec.checkIn,
+            checkOut: rec.checkOut,
+            markedBy: rec.markedBy,
+          };
+
+          if (overwrite) {
+            const key = `${rec.artisan}|${rec.isoDay}`;
+            const previousDoc = existingByPair.get(key);
+            if (previousDoc) {
+              overwrittenBackups.push(previousDoc);
+              const updated = await Attendance.findByIdAndUpdate(
+                previousDoc._id,
+                { $set: payload },
+                { new: true, runValidators: true, session }
+              );
+              resultIds.push(updated._id);
+            } else {
+              const [created] = await Attendance.create([payload], session ? { session } : {});
+              insertedIds.push(created._id);
+              resultIds.push(created._id);
+            }
+          } else {
+            const [created] = await Attendance.create([payload], session ? { session } : {});
+            insertedIds.push(created._id);
+            resultIds.push(created._id);
+          }
+        }
+        return resultIds;
+      } catch (err) {
+        if (!session) {
+          // Compensating rollback for standalone MongoDB
+          if (insertedIds.length > 0) {
+            await Attendance.deleteMany({ _id: { $in: insertedIds } });
+          }
+          for (const prev of overwrittenBackups) {
+            await Attendance.findByIdAndUpdate(prev._id, {
+              $set: {
+                artisan: prev.artisan,
+                date: prev.date,
+                status: prev.status,
+                checkIn: prev.checkIn,
+                checkOut: prev.checkOut,
+                markedBy: prev.markedBy,
+              },
+            });
+          }
+        }
+        if (err.code === 11000) {
+          const conflictErr = new Error(
+            'Duplicate attendance conflict detected during batch commit. All changes were rolled back.'
+          );
+          conflictErr.statusCode = 409;
+          throw conflictErr;
+        }
+        throw err;
+      }
+    });
+
+    const savedRecords = await Attendance.find({ _id: { $in: savedIds } }).populate(
+      'artisan',
+      'name phone paymentType photo artisanCode'
+    );
+
     return res.status(201).json({
       success: true,
-      message:
-        savedRecords.length === 1
-          ? 'Attendance marked successfully'
-          : `${savedRecords.length} attendance records saved`,
+      message: `Saved ${savedRecords.length} attendance record(s).`,
       data: {
-        attendance: savedRecords.length === 1 ? savedRecords[0] : savedRecords,
+        attendance: savedRecords,
+        savedCount: savedRecords.length,
       },
     });
   } catch (error) {
