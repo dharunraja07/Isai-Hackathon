@@ -16,6 +16,7 @@ import Procurement from './pages/procurement/Procurement';
 import Production from './pages/production/Production';
 import Quality from './pages/quality/Quality';
 import Reports from './pages/reports/Reports';
+import Settings from './pages/settings/Settings';
 import ProtectedRoute from './routes/ProtectedRoute';
 
 function App() {
@@ -148,6 +149,15 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['Admin']}>
                 <Users />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute>
+                <Settings />
               </ProtectedRoute>
             }
           />

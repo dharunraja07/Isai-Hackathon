@@ -9,6 +9,11 @@ const rawMaterialSchema = new mongoose.Schema(
       minlength: [2, 'Material name must be at least 2 characters'],
       maxlength: [120, 'Material name cannot exceed 120 characters'],
     },
+    sku: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     category: {
       type: String,
       required: [true, 'Material category is required'],
@@ -37,6 +42,16 @@ const rawMaterialSchema = new mongoose.Schema(
       type: Number,
       required: [true, 'Unit cost is required'],
       min: [0, 'Unit cost cannot be negative'],
+    },
+    image: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    supplier: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Supplier',
+      default: null,
     },
   },
   {

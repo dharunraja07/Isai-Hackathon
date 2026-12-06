@@ -1,4 +1,12 @@
-import { AlertCircle, CheckCircle2, Clock, Plus, Wallet } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Plus,
+  Printer,
+  Wallet,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import Button from '../../components/common/Button';
 import Loader from '../../components/common/Loader';
@@ -7,11 +15,16 @@ import MainLayout from '../../components/layout/MainLayout';
 import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
 import { formatCurrency, formatDate, toInputDate } from '../../utils/formatters';
+import {
+  KOTTRAVAI_ARTISAN_FALLBACK,
+  getArtisanPhoto,
+  handleImageError,
+} from '../../utils/productImages';
 
 const PAYMENT_BADGE = {
-  Pending: 'bg-amber-50 text-[#F59E0B]',
-  Paid: 'bg-emerald-50 text-[#22C55E]',
-  Cancelled: 'bg-red-50 text-[#EF4444]',
+  Pending: 'bg-[#D97706]/15 text-[#D97706]',
+  Paid: 'bg-[#52796F]/15 text-[#52796F]',
+  Cancelled: 'bg-[#DC2626]/15 text-[#DC2626]',
 };
 
 function createEmptyPaymentForm() {
@@ -53,6 +66,8 @@ export default function Payments() {
   const [calculating, setCalculating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+
+  const [receiptPayment, setReceiptPayment] = useState(null);
 
   useEffect(() => {
     let ignore = false;
@@ -153,7 +168,7 @@ export default function Payments() {
         notes: formData.notes,
         markAsPaid: formData.markAsPaid,
       });
-      setFeedback({ type: 'success', text: 'Artisan payment record created.' });
+      setFeedback({ type: 'success', text: 'Artisan wage payment recorded.' });
       setCreateOpen(false);
       triggerReload();
     } catch (err) {
@@ -166,7 +181,7 @@ export default function Payments() {
   async function handleMarkPaid(paymentId) {
     try {
       await api.patch(`/payments/${paymentId}/status`, { paymentStatus: 'Paid' });
-      setFeedback({ type: 'success', text: 'Payment marked as Paid.' });
+      setFeedback({ type: 'success', text: 'Wage payout marked as Paid.' });
       triggerReload();
     } catch (err) {
       setFeedback({
@@ -176,15 +191,18 @@ export default function Payments() {
     }
   }
 
+  const inputClass =
+    'w-full px-3 py-2 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]';
+
   return (
     <MainLayout title={isArtisan ? 'My Payments' : 'Artisan Payments'}>
       <div className="space-y-5">
         {feedback.text && (
           <div
-            className={`px-4 py-3 rounded-xl border text-sm flex items-center justify-between ${
+            className={`px-4 py-3 rounded-2xl border text-sm flex items-center justify-between ${
               feedback.type === 'error'
-                ? 'bg-red-50 border-red-200 text-[#EF4444]'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                ? 'bg-[#DC2626]/10 border-[#DC2626]/30 text-[#DC2626]'
+                : 'bg-[#52796F]/10 border-[#52796F]/30 text-[#52796F]'
             }`}
           >
             <span>{feedback.text}</span>
@@ -198,28 +216,35 @@ export default function Payments() {
           </div>
         )}
 
+        {/* Wage Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-medium text-[#6B7280]">
-              <span>Total Paid</span>
-              <CheckCircle2 className="w-4 h-4 text-[#22C55E]" />
+          <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 shadow-sm flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-[#78716C]">Completed Wage Payouts</p>
+              <p className="mt-1 text-2xl font-bold text-[#52796F]">
+                {formatCurrency(summary.totalPaid)}
+              </p>
             </div>
-            <p className="mt-2 text-2xl font-bold text-[#111827]">
-              {formatCurrency(summary.totalPaid)}
-            </p>
+            <div className="w-10 h-10 rounded-xl bg-[#52796F]/10 text-[#52796F] flex items-center justify-center">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-medium text-[#6B7280]">
-              <span>Pending Payments</span>
-              <Clock className="w-4 h-4 text-[#F59E0B]" />
+
+          <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 shadow-sm flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-[#78716C]">Pending Wage Payouts</p>
+              <p className="mt-1 text-2xl font-bold text-[#D97706]">
+                {formatCurrency(summary.totalPending)}
+              </p>
             </div>
-            <p className="mt-2 text-2xl font-bold text-[#111827]">
-              {formatCurrency(summary.totalPending)}
-            </p>
+            <div className="w-10 h-10 rounded-xl bg-[#D97706]/10 text-[#D97706] flex items-center justify-center">
+              <Clock className="w-5 h-5" />
+            </div>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* Toolbar */}
+        <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <select
             value={statusFilter}
             onChange={(e) => {
@@ -227,156 +252,176 @@ export default function Payments() {
               setStatusFilter(e.target.value);
               setPage(1);
             }}
-            className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2563EB] sm:w-56"
+            className="px-3 py-2 rounded-xl border border-[#E3D8C8] bg-[#FFFCF5] text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]"
           >
             <option value="">All Payment Statuses</option>
             <option value="Pending">Pending</option>
             <option value="Paid">Paid</option>
-            <option value="Cancelled">Cancelled</option>
           </select>
 
           {isAdmin && (
             <Button
-              className="w-full sm:w-auto"
               onClick={() => {
                 setFormData(createEmptyPaymentForm());
                 setPreview(null);
                 setFormError('');
                 setCreateOpen(true);
               }}
+              className="w-full sm:w-auto"
             >
               <Plus className="w-4 h-4" />
-              Generate Payment
+              Calculate & Pay Wages
             </Button>
           )}
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        {/* Payments Table */}
+        <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-sm overflow-hidden">
           {loading ? (
-            <Loader label="Loading payments..." />
+            <Loader label="Loading wage payouts..." />
           ) : error ? (
-            <div className="p-6 flex items-center gap-2 text-sm text-[#EF4444]">
+            <div className="p-6 flex items-center gap-2 text-sm text-[#DC2626]">
               <AlertCircle className="w-4 h-4" />
               <span>{error}</span>
             </div>
           ) : payments.length === 0 ? (
             <div className="p-12 text-center">
-              <Wallet className="w-10 h-10 text-slate-300 mx-auto" />
-              <p className="mt-3 text-sm font-medium text-[#111827]">No payment records yet</p>
+              <Wallet className="w-10 h-10 text-[#D4A373] mx-auto" />
+              <p className="mt-3 text-sm font-semibold text-[#292524]">No wage records found</p>
             </div>
           ) : (
             <>
-              <div className="md:hidden divide-y divide-slate-100">
+              <div className="md:hidden divide-y divide-[#E3D8C8]">
                 {payments.map((pay) => (
                   <div key={pay._id} className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[#111827]">{pay.paymentNumber}</p>
-                        <p className="text-xs text-[#6B7280]">
-                          {!isArtisan ? `${pay.artisan?.name || '—'} • ` : ''}
-                          {pay.paymentType}
-                        </p>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img
+                          src={getArtisanPhoto(pay.artisan)}
+                          alt={pay.artisan?.name || 'Artisan'}
+                          onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
+                          className="w-10 h-10 rounded-full object-cover border border-[#D4A373] shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm text-[#292524] truncate">
+                            {pay.artisan?.name || 'Artisan'}
+                          </p>
+                          <p className="text-xs text-[#78716C]">
+                            {pay.paymentType} · {formatDate(pay.periodStart)} – {formatDate(pay.periodEnd)}
+                          </p>
+                        </div>
                       </div>
                       <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 ${
-                          PAYMENT_BADGE[pay.paymentStatus] || 'bg-slate-100 text-slate-700'
+                        className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                          PAYMENT_BADGE[pay.paymentStatus] || 'bg-[#F0E9DC] text-[#78716C]'
                         }`}
                       >
                         {pay.paymentStatus}
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between rounded-lg bg-slate-50 p-2.5 text-xs">
-                      <span className="text-[#6B7280]">
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#F0E9DC]/70 border border-[#E3D8C8] p-3 text-xs">
+                      <span className="text-[#78716C]">
                         {pay.paymentType === 'Piece-rate'
-                          ? `${pay.payableUnits} units × ${formatCurrency(pay.ratePerUnit)}`
-                          : `${pay.eligibleWorkingDays} days × ${formatCurrency(
-                              pay.dailyWageRate
-                            )}`}
+                          ? `${pay.paybleUnits || pay.payableUnits || 0} units`
+                          : `${pay.workingDays || 0} days`}
                       </span>
-                      <span className="font-bold text-sm text-[#111827]">
-                        {formatCurrency(pay.amount)}
+                      <span className="text-base font-bold text-[#292524]">
+                        {formatCurrency(pay.totalAmount)}
                       </span>
                     </div>
 
-                    {isAdmin && pay.paymentStatus === 'Pending' && (
+                    <div className="flex items-center gap-2">
                       <Button
                         size="sm"
                         variant="secondary"
-                        className="w-full"
-                        onClick={() => handleMarkPaid(pay._id)}
+                        className="flex-1"
+                        onClick={() => setReceiptPayment(pay)}
                       >
-                        Mark Paid
+                        <FileText className="w-3.5 h-3.5" />
+                        Receipt
                       </Button>
-                    )}
+                      {isAdmin && pay.paymentStatus === 'Pending' && (
+                        <Button size="sm" className="flex-1" onClick={() => handleMarkPaid(pay._id)}>
+                          Mark Paid
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
 
               <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-                      <th className="px-6 py-3">Payment #</th>
-                      {!isArtisan && <th className="px-6 py-3">Artisan</th>}
-                      <th className="px-6 py-3">Type</th>
-                      <th className="px-6 py-3">Calculation</th>
-                      <th className="px-6 py-3">Amount</th>
-                      <th className="px-6 py-3">Status</th>
-                      {isAdmin && <th className="px-6 py-3 text-right">Action</th>}
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-[#F0E9DC] text-xs font-semibold uppercase tracking-wider text-[#78716C] border-b border-[#E3D8C8]">
+                    <tr>
+                      <th className="px-4 py-3">Artisan</th>
+                      <th className="px-4 py-3">Model & Period</th>
+                      <th className="px-4 py-3">Basis</th>
+                      <th className="px-4 py-3">Payout Amount</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 text-sm">
+                  <tbody className="divide-y divide-[#E3D8C8]">
                     {payments.map((pay) => (
-                      <tr key={pay._id} className="hover:bg-slate-50/60">
-                        <td className="px-6 py-3.5">
-                          <p className="font-semibold text-[#111827]">{pay.paymentNumber}</p>
-                          <p className="text-xs text-[#6B7280]">
+                      <tr key={pay._id} className="hover:bg-[#F0E9DC]/40 transition-colors">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2.5">
+                            <img
+                              src={getArtisanPhoto(pay.artisan)}
+                              alt={pay.artisan?.name || 'Artisan'}
+                              onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
+                              className="w-9 h-9 rounded-full object-cover border border-[#D4A373]"
+                            />
+                            <div>
+                              <p className="font-semibold text-[#292524]">
+                                {pay.artisan?.name || 'Artisan'}
+                              </p>
+                              <p className="text-xs text-[#78716C]">{pay.artisan?.phone || ''}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-xs">
+                          <p className="font-medium text-[#292524]">{pay.paymentType}</p>
+                          <p className="text-[#78716C]">
                             {formatDate(pay.periodStart)} – {formatDate(pay.periodEnd)}
                           </p>
                         </td>
-                        {!isArtisan && (
-                          <td className="px-6 py-3.5 text-[#111827]">
-                            {pay.artisan?.name || '—'}
-                          </td>
-                        )}
-                        <td className="px-6 py-3.5 text-[#6B7280]">{pay.paymentType}</td>
-                        <td className="px-6 py-3.5 text-xs text-[#6B7280]">
+                        <td className="px-4 py-3 text-xs text-[#78716C]">
                           {pay.paymentType === 'Piece-rate'
-                            ? `${pay.payableUnits} units × ${formatCurrency(pay.ratePerUnit)}`
-                            : `${pay.eligibleWorkingDays} days × ${formatCurrency(
-                                pay.dailyWageRate
-                              )}`}
+                            ? `${pay.paybleUnits || pay.payableUnits || 0} units`
+                            : `${pay.workingDays || 0} working days`}
                         </td>
-                        <td className="px-6 py-3.5 font-bold text-[#111827]">
-                          {formatCurrency(pay.amount)}
+                        <td className="px-4 py-3 font-bold text-[#292524]">
+                          {formatCurrency(pay.totalAmount)}
                         </td>
-                        <td className="px-6 py-3.5">
+                        <td className="px-4 py-3">
                           <span
                             className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                              PAYMENT_BADGE[pay.paymentStatus] || 'bg-slate-100 text-slate-700'
+                              PAYMENT_BADGE[pay.paymentStatus] || 'bg-[#F0E9DC] text-[#78716C]'
                             }`}
                           >
                             {pay.paymentStatus}
                           </span>
                         </td>
-                        {isAdmin && (
-                          <td className="px-6 py-3.5 text-right">
-                            {pay.paymentStatus === 'Pending' ? (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => handleMarkPaid(pay._id)}
-                              >
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => setReceiptPayment(pay)}
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              Receipt
+                            </Button>
+                            {isAdmin && pay.paymentStatus === 'Pending' && (
+                              <Button size="sm" onClick={() => handleMarkPaid(pay._id)}>
                                 Mark Paid
                               </Button>
-                            ) : (
-                              <span className="text-xs text-[#6B7280]">
-                                {pay.paymentDate ? formatDate(pay.paymentDate) : '—'}
-                              </span>
                             )}
-                          </td>
-                        )}
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -386,11 +431,11 @@ export default function Payments() {
           )}
 
           {pagination.totalPages > 1 && (
-            <div className="px-6 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-[#6B7280]">
+            <div className="px-4 py-3 border-t border-[#E3D8C8] flex items-center justify-between text-xs text-[#78716C]">
               <span>
-                Page {pagination.page} of {pagination.totalPages} ({pagination.total} total)
+                Page {pagination.page} of {pagination.totalPages}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex gap-2">
                 <Button
                   variant="secondary"
                   size="sm"
@@ -419,182 +464,223 @@ export default function Payments() {
         </div>
       </div>
 
+      {/* Calculate & Pay Wages Modal */}
       <Modal
         isOpen={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Calculate & Generate Artisan Payment"
-        subtitle="Wages are calculated strictly on the backend from completed work or attendance."
+        title="Calculate Artisan Wage Payout"
         size="lg"
       >
         <form onSubmit={handleCreatePayment} className="space-y-4">
           {formError && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#EF4444]">
+            <div className="px-3 py-2 rounded-xl bg-[#DC2626]/10 border border-[#DC2626]/30 text-xs text-[#DC2626]">
               {formError}
             </div>
           )}
 
-          <div>
-            <label className="block text-sm font-medium text-[#111827]">Artisan *</label>
-            <select
-              required
-              value={formData.artisan}
-              onChange={(e) => {
-                setPreview(null);
-                setFormData({ ...formData, artisan: e.target.value, workAssignment: '' });
-              }}
-              className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-            >
-              <option value="">Select artisan...</option>
-              {artisans.map((a) => (
-                <option key={a._id} value={a._id}>
-                  {a.name} ({a.paymentType})
-                </option>
-              ))}
-            </select>
-          </div>
-
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-[#111827]">Period Start *</label>
-              <input
-                type="date"
+              <label className="block text-xs font-medium text-[#78716C] mb-1">Artisan</label>
+              <select
                 required
-                value={formData.periodStart}
+                value={formData.artisan}
                 onChange={(e) => {
+                  setFormData({ ...formData, artisan: e.target.value, workAssignment: '' });
                   setPreview(null);
-                  setFormData({ ...formData, periodStart: e.target.value });
                 }}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-              />
+                className={inputClass}
+              >
+                <option value="">Select artisan...</option>
+                {artisans.map((art) => (
+                  <option key={art._id} value={art._id}>
+                    {art.name} ({art.paymentType})
+                  </option>
+                ))}
+              </select>
             </div>
-            <div>
-              <label className="block text-sm font-medium text-[#111827]">Period End *</label>
-              <input
-                type="date"
-                required
-                value={formData.periodEnd}
-                onChange={(e) => {
-                  setPreview(null);
-                  setFormData({ ...formData, periodEnd: e.target.value });
-                }}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-              />
-            </div>
-          </div>
 
-          {selectedArtisan?.paymentType === 'Piece-rate' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {selectedArtisan?.paymentType === 'Piece-rate' ? (
               <div>
-                <label className="block text-sm font-medium text-[#111827]">
-                  Work Assignment *
+                <label className="block text-xs font-medium text-[#78716C] mb-1">
+                  Work Assignment
                 </label>
                 <select
                   required
                   value={formData.workAssignment}
-                  onChange={(e) => {
-                    setPreview(null);
-                    setFormData({ ...formData, workAssignment: e.target.value });
-                  }}
-                  className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  onChange={(e) => setFormData({ ...formData, workAssignment: e.target.value })}
+                  className={inputClass}
                 >
                   <option value="">Select assignment...</option>
-                  {artisanAssignments.map((a) => (
-                    <option key={a._id} value={a._id}>
-                      {a.production?.planNumber} — {a.completedQuantity}/{a.assignedQuantity} units
-                      (₹{a.ratePerUnit})
+                  {artisanAssignments.map((asg) => (
+                    <option key={asg._id} value={asg._id}>
+                      {asg.production?.planNumber} — {asg.completedQuantity} units @{' '}
+                      {formatCurrency(asg.ratePerUnit)}
                     </option>
                   ))}
                 </select>
               </div>
+            ) : (
               <div>
-                <label className="block text-sm font-medium text-[#111827]">
-                  Rejection Eligibility Policy
+                <label className="block text-xs font-medium text-[#78716C] mb-1">
+                  Daily Wage Rate Override (Optional)
                 </label>
-                <select
-                  value={formData.rejectionPolicy}
-                  onChange={(e) => {
-                    setPreview(null);
-                    setFormData({ ...formData, rejectionPolicy: e.target.value });
-                  }}
-                  className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                >
-                  <option value="exclude_rejected">Exclude rejected units</option>
-                  <option value="half_for_rejected">Pay 50% for rejected units</option>
-                  <option value="pay_all_completed">Pay all completed units</option>
-                </select>
+                <input
+                  type="number"
+                  min="0"
+                  value={formData.dailyWageRate}
+                  onChange={(e) => setFormData({ ...formData, dailyWageRate: e.target.value })}
+                  placeholder={String(selectedArtisan?.dailyWage || 520)}
+                  className={inputClass}
+                />
               </div>
-            </div>
-          )}
+            )}
 
-          {selectedArtisan?.paymentType === 'Daily wage' && selectedArtisan.dailyWage === 0 && (
             <div>
-              <label className="block text-sm font-medium text-[#111827]">
-                Daily Wage Rate (₹)
-              </label>
+              <label className="block text-xs font-medium text-[#78716C] mb-1">Period Start</label>
               <input
-                type="number"
-                min="0"
-                value={formData.dailyWageRate}
-                onChange={(e) => setFormData({ ...formData, dailyWageRate: e.target.value })}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                type="date"
+                required
+                value={formData.periodStart}
+                onChange={(e) => setFormData({ ...formData, periodStart: e.target.value })}
+                className={inputClass}
               />
             </div>
-          )}
 
-          <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="text-sm">
-              {preview ? (
-                <div>
-                  <p className="font-semibold text-[#111827]">
-                    Calculated Wage: {formatCurrency(preview.amount)}
-                  </p>
-                  <p className="text-xs text-[#6B7280]">
-                    {preview.paymentType === 'Piece-rate'
-                      ? `${preview.payableUnits} payable units × ${formatCurrency(
-                          preview.ratePerUnit
-                        )}`
-                      : `${preview.eligibleWorkingDays} eligible working days × ${formatCurrency(
-                          preview.dailyWageRate
-                        )}`}
-                  </p>
-                </div>
-              ) : (
-                <p className="text-xs text-[#6B7280]">
-                  Click &ldquo;Calculate Wages&rdquo; to preview the server calculation.
-                </p>
-              )}
+            <div>
+              <label className="block text-xs font-medium text-[#78716C] mb-1">Period End</label>
+              <input
+                type="date"
+                required
+                value={formData.periodEnd}
+                onChange={(e) => setFormData({ ...formData, periodEnd: e.target.value })}
+                className={inputClass}
+              />
             </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-1">
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              loading={calculating}
               disabled={!formData.artisan}
+              loading={calculating}
               onClick={handlePreviewCalculation}
             >
-              Calculate Wages
+              Preview Calculation
             </Button>
+
+            <label className="inline-flex items-center gap-2 text-xs text-[#292524] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={formData.markAsPaid}
+                onChange={(e) => setFormData({ ...formData, markAsPaid: e.target.checked })}
+                className="rounded border-[#E3D8C8] text-[#8B4513] focus:ring-[#8B4513]"
+              />
+              Mark immediately as Paid
+            </label>
           </div>
 
-          <label className="inline-flex items-center gap-2 text-sm text-[#111827] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={formData.markAsPaid}
-              onChange={(e) => setFormData({ ...formData, markAsPaid: e.target.checked })}
-              className="rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB]"
-            />
-            Mark payment as Paid immediately
-          </label>
+          {preview && (
+            <div className="p-3.5 rounded-2xl bg-[#F0E9DC]/70 border border-[#E3D8C8] text-xs space-y-1">
+              <p className="font-bold text-[#8B4513] text-sm">
+                Calculated Payout: {formatCurrency(preview.totalAmount)}
+              </p>
+              <p className="text-[#78716C]">
+                {preview.paymentType} • Units: {preview.payableUnits ?? 0} • Days:{' '}
+                {preview.workingDays ?? 0}
+              </p>
+            </div>
+          )}
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div>
+            <label className="block text-xs font-medium text-[#78716C] mb-1">Notes</label>
+            <input
+              type="text"
+              value={formData.notes}
+              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+              placeholder="UPI / bank transfer note..."
+              className={inputClass}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setCreateOpen(false)}>
               Cancel
             </Button>
             <Button type="submit" loading={saving}>
-              Generate Payment
+              Save Payment Record
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Printable Wage Payment Receipt Modal */}
+      <Modal
+        isOpen={Boolean(receiptPayment)}
+        onClose={() => setReceiptPayment(null)}
+        title="Kottravai Artisan Wage Receipt"
+        size="md"
+      >
+        {receiptPayment && (
+          <div className="space-y-4">
+            <div className="border-b border-[#E3D8C8] pb-3 flex items-start justify-between">
+              <div>
+                <h4 className="text-base font-bold text-[#8B4513]">Kottravai — ArtisanERP</h4>
+                <p className="text-xs text-[#78716C]">
+                  Revival of Heritage · Artisan Payout Voucher (Demo Record)
+                </p>
+              </div>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                  PAYMENT_BADGE[receiptPayment.paymentStatus]
+                }`}
+              >
+                {receiptPayment.paymentStatus}
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-[#F0E9DC]/70 border border-[#E3D8C8] text-xs space-y-1.5">
+              <div className="flex justify-between">
+                <span className="text-[#78716C]">Artisan Name</span>
+                <span className="font-semibold text-[#292524]">
+                  {receiptPayment.artisan?.name}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#78716C]">Wage Model</span>
+                <span className="font-semibold text-[#292524]">{receiptPayment.paymentType}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#78716C]">Pay Period</span>
+                <span className="font-semibold text-[#292524]">
+                  {formatDate(receiptPayment.periodStart)} – {formatDate(receiptPayment.periodEnd)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#78716C]">Remarks</span>
+                <span className="text-[#292524]">{receiptPayment.notes || 'Standard payout'}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between p-4 rounded-2xl bg-[#FFFCF5] border border-[#E3D8C8]">
+              <span className="text-sm font-semibold text-[#78716C]">Net Wage Paid / Payable</span>
+              <span className="text-xl font-bold text-[#52796F]">
+                {formatCurrency(receiptPayment.totalAmount)}
+              </span>
+            </div>
+
+            <div className="flex justify-end gap-2 print:hidden">
+              <Button variant="secondary" onClick={() => setReceiptPayment(null)}>
+                Close
+              </Button>
+              <Button onClick={() => window.print()}>
+                <Printer className="w-4 h-4" />
+                Print Receipt
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </MainLayout>
   );

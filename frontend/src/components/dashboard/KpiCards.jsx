@@ -1,12 +1,12 @@
 import {
   AlertTriangle,
+  Boxes,
   CheckCircle2,
   ClipboardList,
   Clock,
   Factory,
   IndianRupee,
   ShoppingBag,
-  UserCheck,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -14,50 +14,75 @@ import { formatCurrency } from '../../utils/formatters';
 
 export default function KpiCards({ overview }) {
   const cards = [
-    { label: 'Total Orders', value: overview.totalOrders, icon: ShoppingBag, tone: 'text-[#2563EB]' },
-    { label: 'Pending Orders', value: overview.pendingOrders, icon: Clock, tone: 'text-[#F59E0B]' },
+    {
+      label: 'Total Orders',
+      value: overview.totalOrders ?? 0,
+      icon: ShoppingBag,
+      tone: 'text-[#8B4513]',
+      badgeBg: 'bg-[#8B4513]/10',
+    },
+    {
+      label: 'Pending Orders',
+      value: overview.pendingOrders ?? 0,
+      icon: Clock,
+      tone: 'text-[#D97706]',
+      badgeBg: 'bg-[#D97706]/10',
+    },
     {
       label: 'Completed Orders',
-      value: overview.completedOrders,
+      value: overview.completedOrders ?? 0,
       icon: CheckCircle2,
-      tone: 'text-[#22C55E]',
+      tone: 'text-[#52796F]',
+      badgeBg: 'bg-[#52796F]/10',
     },
     {
-      label: 'Total Customers',
-      value: overview.totalCustomers,
-      icon: UserCheck,
-      tone: 'text-[#2563EB]',
-    },
-    { label: 'Active Artisans', value: overview.totalArtisans, icon: Users, tone: 'text-[#2563EB]' },
-    {
-      label: 'Active Production',
-      value: overview.activeProductionPlans,
-      icon: Factory,
-      tone: 'text-indigo-600',
-    },
-    {
-      label: 'Inventory Value',
-      value: formatCurrency(overview.totalInventoryValue),
+      label: 'Total Revenue',
+      value: formatCurrency(overview.totalRevenue ?? 0),
       icon: IndianRupee,
-      tone: 'text-[#22C55E]',
+      tone: 'text-[#52796F]',
+      badgeBg: 'bg-[#52796F]/10',
     },
     {
-      label: 'Low-Stock Materials',
-      value: overview.lowStockMaterials,
-      icon: AlertTriangle,
-      tone: 'text-[#EF4444]',
+      label: 'Active Artisans',
+      value: overview.totalArtisans ?? 0,
+      icon: Users,
+      tone: 'text-[#8B4513]',
+      badgeBg: 'bg-[#8B4513]/10',
     },
     {
-      label: 'Paid Wages',
-      value: formatCurrency(overview.totalPayments),
-      icon: Wallet,
-      tone: 'text-[#22C55E]',
+      label: 'Raw Material Stock',
+      value: `${Math.round(overview.rawMaterialStock ?? 0).toLocaleString('en-IN')} units`,
+      icon: Boxes,
+      tone: 'text-[#8B4513]',
+      badgeBg: 'bg-[#D4A373]/25',
     },
     {
-      label: 'Pending Wages',
-      value: formatCurrency(overview.pendingArtisanPayments),
+      label: 'Production Progress',
+      value: `${overview.productionProgressPct ?? 0}%`,
+      icon: Factory,
+      tone: 'text-[#52796F]',
+      badgeBg: 'bg-[#52796F]/10',
+    },
+    {
+      label: 'Pending Payments',
+      value: formatCurrency(overview.pendingArtisanPayments ?? 0),
       icon: ClipboardList,
-      tone: 'text-[#F59E0B]',
+      tone: 'text-[#D97706]',
+      badgeBg: 'bg-[#D97706]/10',
+    },
+    {
+      label: 'Inventory Valuation',
+      value: formatCurrency(overview.totalInventoryValue ?? 0),
+      icon: Wallet,
+      tone: 'text-[#52796F]',
+      badgeBg: 'bg-[#52796F]/10',
+    },
+    {
+      label: 'Low-Stock Alerts',
+      value: overview.lowStockMaterials ?? 0,
+      icon: AlertTriangle,
+      tone: overview.lowStockMaterials > 0 ? 'text-[#DC2626]' : 'text-[#52796F]',
+      badgeBg: overview.lowStockMaterials > 0 ? 'bg-[#DC2626]/10' : 'bg-[#52796F]/10',
     },
   ];
 
@@ -68,13 +93,15 @@ export default function KpiCards({ overview }) {
         return (
           <div
             key={card.label}
-            className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between"
+            className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm hover:border-[#D4A373] transition-colors flex flex-col justify-between"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#6B7280] leading-tight">{card.label}</span>
-              <Icon className={`w-4 h-4 shrink-0 ${card.tone}`} />
+              <span className="text-xs font-medium text-[#78716C] leading-tight">{card.label}</span>
+              <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${card.badgeBg}`}>
+                <Icon className={`w-4 h-4 ${card.tone}`} />
+              </div>
             </div>
-            <p className="mt-2.5 text-lg sm:text-xl font-bold text-[#111827] truncate">
+            <p className="mt-3 text-lg sm:text-xl font-bold text-[#292524] truncate">
               {card.value}
             </p>
           </div>

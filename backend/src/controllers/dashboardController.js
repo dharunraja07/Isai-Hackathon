@@ -77,14 +77,19 @@ export async function getDashboardOverview(req, res, next) {
       activeProductionPlans,
       materialAgg,
       paymentAgg,
+      revenueAgg,
+      prodAgg,
+      recentOrders,
+      lowStockAlerts,
+      recentArtisanActivity,
     ] = await Promise.all([
       Order.countDocuments({ status: { $ne: 'Cancelled' } }),
       Order.countDocuments({
         status: {
-          $in: ['Pending', 'Confirmed', 'Material Procurement', 'In Production', 'Quality Check'],
+          $in: ['Pending', 'Confirmed', 'Processing', 'Material Procurement', 'In Production', 'Quality Check'],
         },
       }),
-      Order.countDocuments({ status: { $in: ['Completed', 'Delivered'] } }),
+      Order.countDocuments({ status: { $in: ['Completed', 'Delivered', 'Shipped'] } }),
       Customer.countDocuments(),
       Artisan.countDocuments({ isActive: true }),
       Production.countDocuments({ status: { $ne: 'Completed' } }),
@@ -93,6 +98,7 @@ export async function getDashboardOverview(req, res, next) {
           $group: {
             _id: null,
             totalInventoryValue: { $sum: { $multiply: ['$availableStock', '$unitCost'] } },
+            totalStockUnits: { $sum: '$availableStock' },
             lowStockMaterials: {
               $sum: { $cond: [{ $lte: ['$availableStock', '$minimumStock'] }, 1, 0] },
             },
@@ -107,6 +113,40 @@ export async function getDashboardOverview(req, res, next) {
           },
         },
       ]),
+      Order.aggregate([
+        { $match: { status: { $ne: 'Cancelled' } } },
+        { $group: { _id: null, totalRevenue: { $sum: '$totalAmount' } } },
+      ]),
+      Production.aggregate([
+        {
+          $group: {
+            _id: null,
+            planned: { $sum: '$plannedQuantity' },
+            completed: { $sum: '$completedQuantity' },
+          },
+        },
+      ]),
+      Order.find()
+        .populate('customer', 'name customerType')
+        .populate('items.product', 'name image sku')
+        .sort({ orderDate: -1, createdAt: -1 })
+        .limit(5)
+        .lean(),
+      RawMaterial.find({ $expr: { $lte: ['$availableStock', '$minimumStock'] } })
+        .sort({ availableStock: 1 })
+        .limit(5)
+        .select('name category unit availableStock minimumStock unitCost')
+        .lean(),
+      WorkAssignment.find()
+        .populate('artisan', 'name photo artisanCode')
+        .populate({
+          path: 'production',
+          select: 'planNumber product',
+          populate: { path: 'product', select: 'name image' },
+        })
+        .sort({ updatedAt: -1 })
+        .limit(5)
+        .lean(),
     ]);
 
     let totalPayments = 0;
@@ -115,6 +155,11 @@ export async function getDashboardOverview(req, res, next) {
       if (row._id === 'Paid') totalPayments = row.totalAmount;
       if (row._id === 'Pending') pendingArtisanPayments = row.totalAmount;
     }
+
+    const totalPlanned = prodAgg[0]?.planned || 0;
+    const totalCompletedProd = prodAgg[0]?.completed || 0;
+    const productionProgressPct =
+      totalPlanned > 0 ? Math.min(100, Math.round((totalCompletedProd / totalPlanned) * 100)) : 0;
 
     return res.status(200).json({
       success: true,
@@ -125,14 +170,20 @@ export async function getDashboardOverview(req, res, next) {
           totalOrders,
           pendingOrders,
           completedOrders,
+          totalRevenue: Number((revenueAgg[0]?.totalRevenue || 0).toFixed(2)),
           totalCustomers,
           totalArtisans,
           activeProductionPlans,
+          productionProgressPct,
+          rawMaterialStock: Number((materialAgg[0]?.totalStockUnits || 0).toFixed(2)),
           totalInventoryValue: Number((materialAgg[0]?.totalInventoryValue || 0).toFixed(2)),
           lowStockMaterials: materialAgg[0]?.lowStockMaterials || 0,
           totalPayments: Number(totalPayments.toFixed(2)),
           pendingArtisanPayments: Number(pendingArtisanPayments.toFixed(2)),
         },
+        recentOrders,
+        lowStockAlerts,
+        recentArtisanActivity,
       },
     });
   } catch (error) {

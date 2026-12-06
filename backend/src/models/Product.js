@@ -9,6 +9,12 @@ const productSchema = new mongoose.Schema(
       minlength: [2, 'Product name must be at least 2 characters'],
       maxlength: [120, 'Product name cannot exceed 120 characters'],
     },
+    sku: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [40, 'SKU cannot exceed 40 characters'],
+    },
     category: {
       type: String,
       required: [true, 'Product category is required'],
@@ -37,6 +43,15 @@ const productSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: '',
+    },
+    gallery: {
+      type: [String],
+      default: [],
+    },
+    estimatedProductionHours: {
+      type: Number,
+      default: 4,
+      min: [0, 'Estimated production hours cannot be negative'],
     },
     isActive: {
       type: Boolean,

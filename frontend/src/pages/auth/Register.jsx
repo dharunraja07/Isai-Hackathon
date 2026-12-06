@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import Button from '../../components/common/Button';
 import { useAuth } from '../../hooks/useAuth';
+import { KOTTRAVAI_LOGO } from '../../utils/productImages';
 
 export default function Register() {
   const { register, isAuthenticated } = useAuth();
@@ -63,18 +64,22 @@ export default function Register() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8">
+    <div className="min-h-screen bg-[#F5F0E6] flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-sm p-6 sm:p-8">
         <div className="text-center">
-          <div className="mx-auto w-11 h-11 rounded-xl bg-[#2563EB] text-white flex items-center justify-center font-bold text-base">
-            AE
-          </div>
-          <h1 className="mt-4 text-2xl font-bold text-[#111827]">Create your account</h1>
-          <p className="mt-1 text-sm text-[#6B7280]">Join your village artisan cluster on ArtisanERP</p>
+          <img
+            src={KOTTRAVAI_LOGO}
+            alt="Kottravai"
+            className="mx-auto w-12 h-12 rounded-xl object-contain bg-white p-1.5 border border-[#E3D8C8]"
+          />
+          <h1 className="mt-4 text-2xl font-bold text-[#292524]">Join Kottravai ArtisanERP</h1>
+          <p className="mt-1 text-sm text-[#78716C]">
+            Create your cluster member account
+          </p>
         </div>
 
         {error && (
-          <div className="mt-5 flex items-start gap-2.5 p-3.5 rounded-lg bg-red-50 border border-red-200 text-sm text-[#EF4444]">
+          <div className="mt-5 flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-[#DC2626]">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
@@ -82,11 +87,11 @@ export default function Register() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="reg-name" className="block text-sm font-medium text-[#111827]">
+            <label htmlFor="reg-name" className="block text-sm font-medium text-[#292524]">
               Full Name
             </label>
             <div className="mt-1.5 relative">
-              <User className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
+              <User className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 id="reg-name"
                 name="name"
@@ -94,18 +99,18 @@ export default function Register() {
                 required
                 value={formData.name}
                 onChange={handleChange}
-                placeholder="Anitha Devi"
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent"
+                placeholder="Regina S"
+                className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#D4A373]"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="reg-email" className="block text-sm font-medium text-[#111827]">
+            <label htmlFor="reg-email" className="block text-sm font-medium text-[#292524]">
               Email Address
             </label>
             <div className="mt-1.5 relative">
-              <Mail className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Mail className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 id="reg-email"
                 name="email"
@@ -113,19 +118,19 @@ export default function Register() {
                 required
                 value={formData.email}
                 onChange={handleChange}
-                placeholder="anitha@artisanerp.com"
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent"
+                placeholder="regina@kottravai.in"
+                className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#D4A373]"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="reg-phone" className="block text-sm font-medium text-[#111827]">
+              <label htmlFor="reg-phone" className="block text-sm font-medium text-[#292524]">
                 Phone
               </label>
               <div className="mt-1.5 relative">
-                <Phone className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Phone className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   id="reg-phone"
                   name="phone"
@@ -133,13 +138,13 @@ export default function Register() {
                   value={formData.phone}
                   onChange={handleChange}
                   placeholder="9876543210"
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#D4A373]"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="reg-role" className="block text-sm font-medium text-[#111827]">
+              <label htmlFor="reg-role" className="block text-sm font-medium text-[#292524]">
                 Role
               </label>
               <select
@@ -147,7 +152,7 @@ export default function Register() {
                 name="role"
                 value={formData.role}
                 onChange={handleChange}
-                className="mt-1.5 w-full px-3 py-2.5 rounded-lg border border-slate-200 text-sm text-[#111827] bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent"
+                className="mt-1.5 w-full px-3 py-2.5 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#D4A373]"
               >
                 <option value="Artisan">Artisan</option>
                 <option value="Manager">Manager</option>
@@ -156,11 +161,11 @@ export default function Register() {
           </div>
 
           <div>
-            <label htmlFor="reg-password" className="block text-sm font-medium text-[#111827]">
+            <label htmlFor="reg-password" className="block text-sm font-medium text-[#292524]">
               Password
             </label>
             <div className="mt-1.5 relative">
-              <Lock className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Lock className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 id="reg-password"
                 name="password"
@@ -169,17 +174,17 @@ export default function Register() {
                 value={formData.password}
                 onChange={handleChange}
                 placeholder="At least 6 characters"
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent"
+                className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#D4A373]"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="reg-confirm" className="block text-sm font-medium text-[#111827]">
+            <label htmlFor="reg-confirm" className="block text-sm font-medium text-[#292524]">
               Confirm Password
             </label>
             <div className="mt-1.5 relative">
-              <Lock className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Lock className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 id="reg-confirm"
                 name="confirmPassword"
@@ -188,7 +193,7 @@ export default function Register() {
                 value={formData.confirmPassword}
                 onChange={handleChange}
                 placeholder="Re-enter your password"
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent"
+                className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#D4A373]"
               />
             </div>
           </div>
@@ -198,9 +203,9 @@ export default function Register() {
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-[#6B7280]">
+        <p className="mt-6 text-center text-sm text-[#78716C]">
           Already have an account?{' '}
-          <Link to="/login" className="font-medium text-[#2563EB] hover:underline">
+          <Link to="/login" className="font-semibold text-[#8B4513] hover:underline">
             Sign in
           </Link>
         </p>

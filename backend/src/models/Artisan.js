@@ -11,6 +11,11 @@ const artisanSchema = new mongoose.Schema(
       minlength: [2, 'Name must be at least 2 characters'],
       maxlength: [100, 'Name cannot exceed 100 characters'],
     },
+    artisanCode: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     phone: {
       type: String,
       required: [true, 'Phone number is required'],
@@ -26,6 +31,16 @@ const artisanSchema = new mongoose.Schema(
       trim: true,
       default: '',
       maxlength: [300, 'Address cannot exceed 300 characters'],
+    },
+    location: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    photo: {
+      type: String,
+      trim: true,
+      default: '',
     },
     joiningDate: {
       type: Date,

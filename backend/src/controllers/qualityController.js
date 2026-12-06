@@ -29,7 +29,7 @@ export async function getQualityChecks(req, res, next) {
           path: 'production',
           select: 'planNumber plannedQuantity completedQuantity status product order',
           populate: [
-            { path: 'product', select: 'name unit' },
+            { path: 'product', select: 'name unit image sku' },
             { path: 'order', select: 'orderNumber' },
           ],
         })

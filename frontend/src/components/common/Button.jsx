@@ -9,11 +9,12 @@ export default function Button({
   ...props
 }) {
   const variants = {
-    primary: 'bg-[#2563EB] text-white hover:bg-blue-700 focus:ring-blue-500',
+    primary: 'bg-[#8B4513] text-[#FFFCF5] hover:bg-[#72380F] focus:ring-[#D4A373] shadow-xs',
     secondary:
-      'bg-white text-[#111827] border border-slate-200 hover:bg-slate-50 focus:ring-slate-300',
-    danger: 'bg-[#EF4444] text-white hover:bg-red-600 focus:ring-red-500',
-    ghost: 'bg-transparent text-[#6B7280] hover:bg-slate-100 hover:text-[#111827]',
+      'bg-[#FFFCF5] text-[#292524] border border-[#E3D8C8] hover:bg-[#F0E9DC] focus:ring-[#D4A373]',
+    sage: 'bg-[#52796F] text-[#FFFCF5] hover:bg-[#416159] focus:ring-[#52796F]',
+    danger: 'bg-[#DC2626] text-white hover:bg-red-700 focus:ring-red-400',
+    ghost: 'bg-transparent text-[#78716C] hover:bg-[#F0E9DC] hover:text-[#292524]',
   };
 
   const sizes = {
@@ -26,7 +27,7 @@ export default function Button({
     <button
       type={type}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg font-medium transition focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer ${
+      className={`inline-flex items-center justify-center gap-2 rounded-xl font-medium transition duration-150 focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer ${
         variants[variant] || variants.primary
       } ${sizes[size] || sizes.md} ${className}`}
       {...props}

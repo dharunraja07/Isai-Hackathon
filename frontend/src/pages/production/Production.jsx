@@ -18,6 +18,12 @@ import MainLayout from '../../components/layout/MainLayout';
 import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
 import { formatCurrency, formatDate, toInputDate } from '../../utils/formatters';
+import {
+  KOTTRAVAI_ARTISAN_FALLBACK,
+  getArtisanPhoto,
+  getProductImage,
+  handleImageError,
+} from '../../utils/productImages';
 
 const PRODUCTION_STATUSES = [
   'Planned',
@@ -28,20 +34,50 @@ const PRODUCTION_STATUSES = [
   'Completed',
 ];
 
+const WORKFLOW_STAGES = [
+  'Order Confirmation',
+  'Material Preparation',
+  'Artisan Assignment',
+  'Production',
+  'Quality Inspection',
+  'Packaging',
+  'Dispatch',
+];
+
 const PLAN_BADGE = {
-  Planned: 'bg-slate-100 text-slate-700',
-  'Materials Pending': 'bg-amber-50 text-[#F59E0B]',
-  Ready: 'bg-blue-50 text-[#2563EB]',
-  'In Progress': 'bg-indigo-50 text-indigo-600',
-  'Quality Check': 'bg-purple-50 text-purple-600',
-  Completed: 'bg-emerald-50 text-[#22C55E]',
+  Planned: 'bg-[#F0E9DC] text-[#78716C]',
+  'Materials Pending': 'bg-[#D97706]/15 text-[#D97706]',
+  Ready: 'bg-[#8B4513]/15 text-[#8B4513]',
+  'In Progress': 'bg-[#8B4513]/20 text-[#8B4513]',
+  'Quality Check': 'bg-[#52796F]/15 text-[#52796F]',
+  Completed: 'bg-[#52796F] text-white',
 };
 
 const ASSIGNMENT_BADGE = {
-  Assigned: 'bg-slate-100 text-slate-700',
-  'In Progress': 'bg-blue-50 text-[#2563EB]',
-  Completed: 'bg-emerald-50 text-[#22C55E]',
+  Assigned: 'bg-[#F0E9DC] text-[#78716C]',
+  'In Progress': 'bg-[#8B4513]/15 text-[#8B4513]',
+  Completed: 'bg-[#52796F]/15 text-[#52796F]',
 };
+
+function getStageIndex(plan, assignmentCount = 0) {
+  const orderStatus = plan?.order?.status || '';
+  if (['Shipped', 'Delivered'].includes(orderStatus)) return 6;
+  if (['Ready for Dispatch', 'Completed'].includes(orderStatus)) return 5;
+  switch (plan?.status) {
+    case 'Completed':
+      return 5;
+    case 'Quality Check':
+      return 4;
+    case 'In Progress':
+      return 3;
+    case 'Ready':
+      return assignmentCount > 0 ? 2 : 1;
+    case 'Materials Pending':
+      return 1;
+    default:
+      return 0;
+  }
+}
 
 function createEmptyPlanForm() {
   const end = new Date();
@@ -94,7 +130,7 @@ export default function Production() {
   const [assignForm, setAssignForm] = useState({
     artisan: '',
     assignedQuantity: '',
-    ratePerUnit: '35',
+    ratePerUnit: '65',
     notes: '',
   });
   const [assigning, setAssigning] = useState(false);
@@ -217,7 +253,7 @@ export default function Production() {
         text:
           shortages.length > 0
             ? `Created plan ${res.data.data.production.planNumber} (${shortages.length} material shortage(s) flagged).`
-            : `Created plan ${res.data.data.production.planNumber} — Ready for production.`,
+            : `Created plan ${res.data.data.production.planNumber} — Ready for artisan allocation.`,
       });
       setCreateOpen(false);
       triggerReload();
@@ -278,7 +314,7 @@ export default function Production() {
         ratePerUnit: Number(assignForm.ratePerUnit),
         notes: assignForm.notes,
       });
-      setAssignForm({ artisan: '', assignedQuantity: '', ratePerUnit: '35', notes: '' });
+      setAssignForm({ artisan: '', assignedQuantity: '', ratePerUnit: '65', notes: '' });
       await openPlanDetails(detailData.production._id);
       triggerReload();
     } catch (err) {
@@ -318,15 +354,22 @@ export default function Production() {
     ? Math.max(0, detailData.production.plannedQuantity - totalAssignedInDetail)
     : 0;
 
+  const inputClass =
+    'w-full px-3 py-2 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]';
+
+  const activeStageIdx = detailData?.production
+    ? getStageIndex(detailData.production, (detailData.assignments || []).length)
+    : 0;
+
   return (
     <MainLayout title={isArtisan ? 'My Work Assignments' : 'Production Planning'}>
       <div className="space-y-5">
         {feedback.text && (
           <div
-            className={`px-4 py-3 rounded-xl border text-sm flex items-center justify-between ${
+            className={`px-4 py-3 rounded-2xl border text-sm flex items-center justify-between ${
               feedback.type === 'error'
-                ? 'bg-red-50 border-red-200 text-[#EF4444]'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                ? 'bg-[#DC2626]/10 border-[#DC2626]/30 text-[#DC2626]'
+                : 'bg-[#52796F]/10 border-[#52796F]/30 text-[#52796F]'
             }`}
           >
             <span>{feedback.text}</span>
@@ -341,244 +384,200 @@ export default function Production() {
         )}
 
         {!isArtisan && (
-          <div className="flex items-center gap-2 border-b border-slate-200 overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setActiveTab('plans')}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition cursor-pointer whitespace-nowrap ${
-                activeTab === 'plans'
-                  ? 'border-[#2563EB] text-[#2563EB]'
-                  : 'border-transparent text-[#6B7280] hover:text-[#111827]'
-              }`}
-            >
-              <Factory className="w-4 h-4" />
-              Production Plans
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAsgLoading(true);
-                setActiveTab('assignments');
-              }}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition cursor-pointer whitespace-nowrap ${
-                activeTab === 'assignments'
-                  ? 'border-[#2563EB] text-[#2563EB]'
-                  : 'border-transparent text-[#6B7280] hover:text-[#111827]'
-              }`}
-            >
-              <ClipboardList className="w-4 h-4" />
-              Artisan Assignments
-            </button>
-          </div>
-        )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex rounded-2xl border border-[#E3D8C8] bg-[#F0E9DC] p-1">
+              <button
+                type="button"
+                onClick={() => setActiveTab('plans')}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                  activeTab === 'plans'
+                    ? 'bg-[#8B4513] text-white shadow-sm'
+                    : 'text-[#78716C] hover:text-[#292524]'
+                }`}
+              >
+                <Factory className="w-3.5 h-3.5" />
+                Production Plans
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAsgLoading(true);
+                  setActiveTab('assignments');
+                }}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                  activeTab === 'assignments'
+                    ? 'bg-[#8B4513] text-white shadow-sm'
+                    : 'text-[#78716C] hover:text-[#292524]'
+                }`}
+              >
+                <ClipboardList className="w-3.5 h-3.5" />
+                Artisan Allocation
+              </button>
+            </div>
 
-        {!isArtisan && activeTab === 'plans' ? (
-          <>
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
-                <SearchBar
-                  value={search}
-                  onChange={(val) => {
-                    setLoading(true);
-                    setSearch(val);
-                    setPage(1);
-                  }}
-                  placeholder="Search by plan #, order #, or product..."
-                  className="sm:w-80"
-                />
-                <select
-                  value={statusFilter}
-                  onChange={(e) => {
-                    setLoading(true);
-                    setStatusFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                >
-                  <option value="">All Statuses</option>
-                  {PRODUCTION_STATUSES.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
+            {activeTab === 'plans' && (
               <Button
-                className="w-full sm:w-auto"
                 onClick={() => {
                   setPlanForm(createEmptyPlanForm());
                   setCreateError('');
                   setCreateOpen(true);
                 }}
+                className="w-full sm:w-auto"
               >
                 <Plus className="w-4 h-4" />
                 New Production Plan
               </Button>
+            )}
+          </div>
+        )}
+
+        {!isArtisan && activeTab === 'plans' ? (
+          <>
+            <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row gap-3">
+              <SearchBar
+                value={search}
+                onChange={(val) => {
+                  setLoading(true);
+                  setSearch(val);
+                  setPage(1);
+                }}
+                placeholder="Search by plan #, order #, or Kottravai product..."
+                className="sm:w-80"
+              />
+              <select
+                value={statusFilter}
+                onChange={(e) => {
+                  setLoading(true);
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="px-3 py-2 rounded-xl border border-[#E3D8C8] bg-[#FFFCF5] text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]"
+              >
+                <option value="">All Production Stages</option>
+                {PRODUCTION_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+            <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-sm overflow-hidden">
               {loading ? (
-                <Loader label="Loading production plans..." />
+                <Loader label="Loading craft production plans..." />
               ) : error ? (
-                <div className="p-6 flex items-center gap-2 text-sm text-[#EF4444]">
+                <div className="p-6 flex items-center gap-2 text-sm text-[#DC2626]">
                   <AlertCircle className="w-4 h-4" />
                   <span>{error}</span>
                 </div>
               ) : productions.length === 0 ? (
                 <div className="p-12 text-center">
-                  <Factory className="w-10 h-10 text-slate-300 mx-auto" />
-                  <p className="mt-3 text-sm font-medium text-[#111827]">
-                    No production plans yet
-                  </p>
-                  <p className="mt-1 text-xs text-[#6B7280]">
-                    Confirm a customer order first, then create a production plan to calculate
-                    material needs and assign artisans.
+                  <Factory className="w-10 h-10 text-[#D4A373] mx-auto" />
+                  <p className="mt-3 text-sm font-semibold text-[#292524]">
+                    No production plans scheduled
                   </p>
                 </div>
               ) : (
-                <>
-                  <div className="md:hidden divide-y divide-slate-100">
-                    {productions.map((plan) => {
-                      const pct = Math.min(
-                        100,
-                        Math.round((plan.completedQuantity / plan.plannedQuantity) * 100)
-                      );
-                      return (
-                        <div key={plan._id} className="p-4 space-y-3">
-                          <div className="flex items-start justify-between gap-2">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 p-4">
+                  {productions.map((plan) => {
+                    const pct = Math.min(
+                      100,
+                      Math.round(((plan.completedQuantity || 0) / (plan.plannedQuantity || 1)) * 100)
+                    );
+                    const stageIdx = getStageIndex(plan, 1);
+                    return (
+                      <div
+                        key={plan._id}
+                        className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm hover:border-[#D4A373] transition-colors space-y-4"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <img
+                              src={getProductImage(plan.product)}
+                              alt={plan.product?.name || 'Kottravai Product'}
+                              onError={handleImageError()}
+                              className="w-14 h-14 rounded-xl object-cover border border-[#E3D8C8] shrink-0"
+                            />
                             <div className="min-w-0">
-                              <p className="font-semibold text-[#111827]">{plan.planNumber}</p>
-                              <p className="text-xs text-[#6B7280] truncate">
-                                {plan.product?.name} • {plan.order?.orderNumber || '—'}
+                              <p className="text-xs font-semibold text-[#8B4513]">
+                                {plan.planNumber} • {plan.order?.orderNumber || 'Order'}
+                              </p>
+                              <h3 className="text-sm font-bold text-[#292524] truncate">
+                                {plan.product?.name || 'Handcrafted Product'}
+                              </h3>
+                              <p className="text-xs text-[#78716C]">
+                                Deadline: {formatDate(plan.expectedEndDate)}
                               </p>
                             </div>
-                            <span
-                              className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 ${
-                                PLAN_BADGE[plan.status] || 'bg-slate-100 text-slate-700'
-                              }`}
-                            >
-                              {plan.status}
+                          </div>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 ${
+                              PLAN_BADGE[plan.status] || 'bg-[#F0E9DC] text-[#78716C]'
+                            }`}
+                          >
+                            {plan.status}
+                          </span>
+                        </div>
+
+                        {/* Progress Bar */}
+                        <div>
+                          <div className="flex items-center justify-between text-xs mb-1">
+                            <span className="text-[#78716C]">
+                              Completed: {plan.completedQuantity} / {plan.plannedQuantity} units
                             </span>
+                            <span className="font-bold text-[#292524]">{pct}%</span>
                           </div>
+                          <div className="w-full h-2.5 rounded-full bg-[#F0E9DC] overflow-hidden border border-[#E3D8C8]">
+                            <div
+                              className="h-full bg-[#52796F] rounded-full transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
 
-                          <div className="space-y-1.5">
-                            <div className="flex justify-between text-xs">
-                              <span className="font-medium text-[#111827]">
-                                Progress: {plan.completedQuantity}/{plan.plannedQuantity}
-                              </span>
-                              <span className="text-[#6B7280]">
-                                Target: {formatDate(plan.expectedEndDate)}
-                              </span>
-                            </div>
-                            <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                        {/* 7-Stage Craft Workflow Strip */}
+                        <div className="pt-1">
+                          <p className="text-[11px] font-semibold text-[#78716C] mb-1.5">
+                            Stage: {WORKFLOW_STAGES[stageIdx]}
+                          </p>
+                          <div className="grid grid-cols-7 gap-1">
+                            {WORKFLOW_STAGES.map((stage, sIdx) => (
                               <div
-                                className="h-full bg-[#2563EB] rounded-full"
-                                style={{ width: `${pct}%` }}
+                                key={stage}
+                                title={stage}
+                                className={`h-1.5 rounded-full ${
+                                  sIdx <= stageIdx ? 'bg-[#8B4513]' : 'bg-[#E3D8C8]'
+                                }`}
                               />
-                            </div>
+                            ))}
                           </div>
+                        </div>
 
+                        <div className="flex items-center justify-between pt-2 border-t border-[#E3D8C8]">
+                          <span className="text-xs text-[#78716C]">
+                            Started {formatDate(plan.startDate)}
+                          </span>
                           <Button
                             size="sm"
                             variant="secondary"
-                            className="w-full"
                             onClick={() => openPlanDetails(plan._id)}
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            Manage Plan & Artisans
+                            Workflow & Assign
                           </Button>
                         </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="hidden md:block overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-                          <th className="px-6 py-3">Plan #</th>
-                          <th className="px-6 py-3">Order & Customer</th>
-                          <th className="px-6 py-3">Product</th>
-                          <th className="px-6 py-3">Progress</th>
-                          <th className="px-6 py-3">Target Date</th>
-                          <th className="px-6 py-3">Status</th>
-                          <th className="px-6 py-3 text-right">Manage</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-sm">
-                        {productions.map((plan) => {
-                          const pct = Math.min(
-                            100,
-                            Math.round((plan.completedQuantity / plan.plannedQuantity) * 100)
-                          );
-                          return (
-                            <tr key={plan._id} className="hover:bg-slate-50/60">
-                              <td className="px-6 py-3.5 font-semibold text-[#111827]">
-                                {plan.planNumber}
-                              </td>
-                              <td className="px-6 py-3.5">
-                                <p className="font-medium text-[#111827]">
-                                  {plan.order?.orderNumber || '—'}
-                                </p>
-                                <p className="text-xs text-[#6B7280]">
-                                  {plan.order?.customer?.name || ''}
-                                </p>
-                              </td>
-                              <td className="px-6 py-3.5 text-[#111827]">{plan.product?.name}</td>
-                              <td className="px-6 py-3.5">
-                                <div className="w-32">
-                                  <div className="flex justify-between text-xs mb-1">
-                                    <span className="font-medium text-[#111827]">
-                                      {plan.completedQuantity}/{plan.plannedQuantity}
-                                    </span>
-                                    <span className="text-[#6B7280]">{pct}%</span>
-                                  </div>
-                                  <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                                    <div
-                                      className="h-full bg-[#2563EB] rounded-full"
-                                      style={{ width: `${pct}%` }}
-                                    />
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="px-6 py-3.5 text-[#6B7280]">
-                                {formatDate(plan.expectedEndDate)}
-                              </td>
-                              <td className="px-6 py-3.5">
-                                <span
-                                  className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                                    PLAN_BADGE[plan.status] || 'bg-slate-100 text-slate-700'
-                                  }`}
-                                >
-                                  {plan.status}
-                                </span>
-                              </td>
-                              <td className="px-6 py-3.5 text-right">
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  onClick={() => openPlanDetails(plan._id)}
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                  Details
-                                </Button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
 
               {pagination.totalPages > 1 && (
-                <div className="px-6 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-[#6B7280]">
+                <div className="px-4 py-3 border-t border-[#E3D8C8] flex items-center justify-between text-xs text-[#78716C]">
                   <span>
-                    Page {pagination.page} of {pagination.totalPages} ({pagination.total} total)
+                    Page {pagination.page} of {pagination.totalPages}
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex gap-2">
                     <Button
                       variant="secondary"
                       size="sm"
@@ -607,133 +606,199 @@ export default function Production() {
             </div>
           </>
         ) : (
-          <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+          /* Artisan Assignments Tab (also default view for Artisan login) */
+          <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-sm overflow-hidden">
             {asgLoading ? (
-              <Loader label="Loading work assignments..." />
+              <Loader label="Loading artisan craft assignments..." />
             ) : assignments.length === 0 ? (
               <div className="p-12 text-center">
-                <ClipboardList className="w-10 h-10 text-slate-300 mx-auto" />
-                <p className="mt-3 text-sm font-medium text-[#111827]">No work assignments yet</p>
-                <p className="mt-1 text-xs text-[#6B7280]">
-                  {isArtisan
-                    ? 'Assigned production tasks will appear here once a manager assigns work.'
-                    : 'Open a production plan to assign work to artisans.'}
-                </p>
+                <ClipboardList className="w-10 h-10 text-[#D4A373] mx-auto" />
+                <p className="mt-3 text-sm font-semibold text-[#292524]">No work assignments yet</p>
               </div>
             ) : (
               <>
-                <div className="md:hidden divide-y divide-slate-100">
-                {assignments.map((asg) => (
-                  <div key={asg._id} className="p-4 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[#111827]">
-                          {asg.production?.product?.name || '—'}
-                        </p>
-                        <p className="text-xs text-[#6B7280]">
-                          {asg.production?.planNumber || '—'}
-                          {!isArtisan && asg.artisan?.name ? ` • ${asg.artisan.name}` : ''}
-                        </p>
-                      </div>
-                      <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 ${
-                          ASSIGNMENT_BADGE[asg.status] || 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        {asg.status}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2.5 text-xs">
-                      <div>
-                        <p className="text-[#6B7280]">Completed</p>
-                        <p className="font-semibold text-[#111827]">
-                          {asg.completedQuantity} / {asg.assignedQuantity}{' '}
-                          {asg.production?.product?.unit || ''}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[#6B7280]">Rate / Unit</p>
-                        <p className="font-semibold text-[#111827]">
-                          {formatCurrency(asg.ratePerUnit)}
-                        </p>
-                      </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="w-full"
-                      onClick={() => {
-                        setProgressTarget(asg);
-                        setProgressValue(String(asg.completedQuantity));
-                        setProgressError('');
-                      }}
-                    >
-                      Update Progress
-                    </Button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-                      <th className="px-6 py-3">Plan #</th>
-                      <th className="px-6 py-3">Product</th>
-                      {!isArtisan && <th className="px-6 py-3">Artisan</th>}
-                      <th className="px-6 py-3">Progress</th>
-                      <th className="px-6 py-3">Rate / Unit</th>
-                      <th className="px-6 py-3">Status</th>
-                      <th className="px-6 py-3 text-right">Update</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-sm">
-                    {assignments.map((asg) => (
-                      <tr key={asg._id} className="hover:bg-slate-50/60">
-                        <td className="px-6 py-3.5 font-semibold text-[#111827]">
-                          {asg.production?.planNumber || '—'}
-                        </td>
-                        <td className="px-6 py-3.5 text-[#111827]">
-                          {asg.production?.product?.name || '—'}
-                        </td>
-                        {!isArtisan && (
-                          <td className="px-6 py-3.5 text-[#6B7280]">
-                            {asg.artisan?.name || '—'}
-                          </td>
-                        )}
-                        <td className="px-6 py-3.5 font-medium text-[#111827]">
-                          {asg.completedQuantity} / {asg.assignedQuantity}{' '}
-                          {asg.production?.product?.unit || ''}
-                        </td>
-                        <td className="px-6 py-3.5 text-[#6B7280]">
-                          {formatCurrency(asg.ratePerUnit)}
-                        </td>
-                        <td className="px-6 py-3.5">
+                <div className="md:hidden divide-y divide-[#E3D8C8]">
+                  {assignments.map((asg) => {
+                    const pct = Math.min(
+                      100,
+                      Math.round(((asg.completedQuantity || 0) / (asg.assignedQuantity || 1)) * 100)
+                    );
+                    return (
+                      <div key={asg._id} className="p-4 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <img
+                              src={getArtisanPhoto(asg.artisan)}
+                              alt={asg.artisan?.name || 'Artisan'}
+                              onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
+                              className="w-10 h-10 rounded-full object-cover border border-[#D4A373] shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <p className="font-semibold text-sm text-[#292524] truncate">
+                                {asg.artisan?.name || 'Artisan'}
+                              </p>
+                              <p className="text-xs text-[#78716C] truncate">
+                                {asg.production?.planNumber} · {asg.production?.product?.name || 'Craft Batch'}
+                              </p>
+                            </div>
+                          </div>
                           <span
-                            className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                              ASSIGNMENT_BADGE[asg.status] || 'bg-slate-100 text-slate-700'
+                            className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                              ASSIGNMENT_BADGE[asg.status] || 'bg-[#F0E9DC] text-[#78716C]'
                             }`}
                           >
                             {asg.status}
                           </span>
-                        </td>
-                        <td className="px-6 py-3.5 text-right">
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-xs">
+                            <span className="text-[#78716C]">
+                              Completed: {asg.completedQuantity}/{asg.assignedQuantity} units
+                            </span>
+                            <span className="font-bold text-[#292524]">{pct}%</span>
+                          </div>
+                          <div className="h-2 rounded-full bg-[#F0E9DC] overflow-hidden">
+                            <div
+                              className="h-full bg-[#52796F] rounded-full"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <div className="text-xs">
+                            <span className="font-semibold text-[#8B4513]">
+                              {formatCurrency((asg.completedQuantity || 0) * (asg.ratePerUnit || 0))}
+                            </span>
+                            <span className="text-[#78716C]">
+                              {' '}({formatCurrency(asg.ratePerUnit)}/unit)
+                            </span>
+                          </div>
                           <Button
                             size="sm"
                             variant="secondary"
                             onClick={() => {
                               setProgressTarget(asg);
-                              setProgressValue(String(asg.completedQuantity));
+                              setProgressValue(String(asg.completedQuantity ?? 0));
                               setProgressError('');
                             }}
                           >
-                            Update Progress
+                            Update Units
                           </Button>
-                        </td>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-[#F0E9DC] text-xs font-semibold uppercase tracking-wider text-[#78716C] border-b border-[#E3D8C8]">
+                      <tr>
+                        <th className="px-4 py-3">Artisan</th>
+                        <th className="px-4 py-3">Plan & Product</th>
+                        <th className="px-4 py-3">Progress</th>
+                        <th className="px-4 py-3">Rate / Earned</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3 text-right">Action</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-[#E3D8C8]">
+                      {assignments.map((asg) => {
+                        const pct = Math.min(
+                          100,
+                          Math.round(((asg.completedQuantity || 0) / (asg.assignedQuantity || 1)) * 100)
+                        );
+                        return (
+                          <tr key={asg._id} className="hover:bg-[#F0E9DC]/40 transition-colors">
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-2.5">
+                                <img
+                                  src={getArtisanPhoto(asg.artisan)}
+                                  alt={asg.artisan?.name || 'Artisan'}
+                                  onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
+                                  className="w-9 h-9 rounded-full object-cover border border-[#D4A373] shrink-0"
+                                />
+                                <div>
+                                  <p className="font-semibold text-[#292524]">
+                                    {asg.artisan?.name || 'Artisan'}
+                                  </p>
+                                  <p className="text-xs text-[#78716C]">
+                                    {asg.artisan?.artisanCode || 'Demo Profile'}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-2.5">
+                                <img
+                                  src={getProductImage(asg.production?.product)}
+                                  alt={asg.production?.product?.name || 'Product'}
+                                  onError={handleImageError()}
+                                  className="w-9 h-9 rounded-lg object-cover border border-[#E3D8C8] shrink-0"
+                                />
+                                <div>
+                                  <p className="font-medium text-[#292524]">
+                                    {asg.production?.product?.name || 'Craft Batch'}
+                                  </p>
+                                  <p className="text-xs text-[#78716C]">
+                                    {asg.production?.planNumber}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="w-32 space-y-1">
+                                <div className="flex justify-between text-xs">
+                                  <span className="font-medium text-[#292524]">
+                                    {asg.completedQuantity}/{asg.assignedQuantity}
+                                  </span>
+                                  <span className="text-[#78716C]">{pct}%</span>
+                                </div>
+                                <div className="h-2 rounded-full bg-[#F0E9DC] overflow-hidden">
+                                  <div
+                                    className="h-full bg-[#52796F] rounded-full"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-xs">
+                              <p className="font-semibold text-[#292524]">
+                                {formatCurrency((asg.completedQuantity || 0) * (asg.ratePerUnit || 0))}
+                              </p>
+                              <p className="text-[#78716C]">
+                                {formatCurrency(asg.ratePerUnit)} / unit
+                              </p>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                                  ASSIGNMENT_BADGE[asg.status] || 'bg-[#F0E9DC] text-[#78716C]'
+                                }`}
+                              >
+                                {asg.status}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => {
+                                  setProgressTarget(asg);
+                                  setProgressValue(String(asg.completedQuantity ?? 0));
+                                  setProgressError('');
+                                }}
+                              >
+                                Update Units
+                              </Button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </>
             )}
@@ -741,24 +806,24 @@ export default function Production() {
         )}
       </div>
 
+      {/* Create Production Plan Modal */}
       <Modal
         isOpen={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Create Production Plan"
-        subtitle="Select a confirmed order and product to calculate material requirements."
+        title="Schedule Kottravai Production Plan"
         size="lg"
       >
         <form onSubmit={handleCreatePlan} className="space-y-4">
           {createError && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#EF4444]">
+            <div className="px-3 py-2 rounded-xl bg-[#DC2626]/10 border border-[#DC2626]/30 text-xs text-[#DC2626]">
               {createError}
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-[#111827]">
-                Confirmed Order *
+              <label className="block text-xs font-medium text-[#78716C] mb-1">
+                Confirmed Customer Order
               </label>
               <select
                 required
@@ -766,55 +831,55 @@ export default function Production() {
                 onChange={(e) => {
                   const ord = confirmedOrders.find((o) => o._id === e.target.value);
                   const firstItem = ord?.items?.[0];
-                  setPlanForm((prev) => ({
-                    ...prev,
+                  setPlanForm({
+                    ...planForm,
                     order: e.target.value,
-                    product: firstItem ? String(firstItem.product) : '',
+                    product: firstItem ? firstItem.product?._id || firstItem.product : '',
                     plannedQuantity: firstItem ? String(firstItem.quantity) : '',
-                  }));
+                  });
                 }}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className={inputClass}
               >
-                <option value="">Select confirmed order...</option>
+                <option value="">Select order...</option>
                 {confirmedOrders.map((o) => (
                   <option key={o._id} value={o._id}>
-                    {o.orderNumber} — {o.customer?.name} ({o.status})
+                    {o.orderNumber} — {o.customer?.name}
                   </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[#111827]">Product *</label>
+              <label className="block text-xs font-medium text-[#78716C] mb-1">
+                Kottravai Product
+              </label>
               <select
                 required
                 value={planForm.product}
                 onChange={(e) => {
                   const item = selectedOrder?.items?.find(
-                    (i) => String(i.product) === e.target.value
+                    (i) => (i.product?._id || i.product) === e.target.value
                   );
-                  setPlanForm((prev) => ({
-                    ...prev,
+                  setPlanForm({
+                    ...planForm,
                     product: e.target.value,
-                    plannedQuantity: item ? String(item.quantity) : prev.plannedQuantity,
-                  }));
+                    plannedQuantity: item ? String(item.quantity) : planForm.plannedQuantity,
+                  });
                 }}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className={inputClass}
               >
                 <option value="">Select product...</option>
-                {(selectedOrder?.items || []).map((item) => (
-                  <option key={item.product} value={item.product}>
-                    {item.productName} (Ordered: {item.quantity} {item.unit})
+                {products.map((p) => (
+                  <option key={p._id} value={p._id}>
+                    {p.name}
                   </option>
                 ))}
               </select>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-sm font-medium text-[#111827]">
-                Planned Quantity *
+              <label className="block text-xs font-medium text-[#78716C] mb-1">
+                Target Quantity
               </label>
               <input
                 type="number"
@@ -822,56 +887,54 @@ export default function Production() {
                 required
                 value={planForm.plannedQuantity}
                 onChange={(e) => setPlanForm({ ...planForm, plannedQuantity: e.target.value })}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className={inputClass}
               />
             </div>
-            <div>
-              <label className="block text-sm font-medium text-[#111827]">Start Date *</label>
-              <input
-                type="date"
-                required
-                value={planForm.startDate}
-                onChange={(e) => setPlanForm({ ...planForm, startDate: e.target.value })}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-[#111827]">
-                Expected End Date *
-              </label>
-              <input
-                type="date"
-                required
-                value={planForm.expectedEndDate}
-                onChange={(e) => setPlanForm({ ...planForm, expectedEndDate: e.target.value })}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-              />
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs font-medium text-[#78716C] mb-1">Start Date</label>
+                <input
+                  type="date"
+                  required
+                  value={planForm.startDate}
+                  onChange={(e) => setPlanForm({ ...planForm, startDate: e.target.value })}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#78716C] mb-1">Deadline</label>
+                <input
+                  type="date"
+                  required
+                  value={planForm.expectedEndDate}
+                  onChange={(e) => setPlanForm({ ...planForm, expectedEndDate: e.target.value })}
+                  className={inputClass}
+                />
+              </div>
             </div>
           </div>
 
           {previewRequirements.length > 0 && (
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-                Material Recipe Calculation
+            <div className="p-3.5 rounded-2xl bg-[#F0E9DC]/70 border border-[#E3D8C8] space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#78716C]">
+                Material Readiness Preview
               </p>
               <div className="space-y-1.5 text-xs">
-                {previewRequirements.map((req, i) => (
-                  <div key={i} className="flex items-center justify-between">
-                    <span className="font-medium text-[#111827]">{req.name}</span>
-                    <span>
-                      Required:{' '}
-                      <strong>
-                        {req.required} {req.unit}
-                      </strong>{' '}
-                      • In stock: {req.available} {req.unit}{' '}
-                      {req.shortage > 0 ? (
-                        <span className="text-[#F59E0B] font-semibold">
-                          (Short {req.shortage} {req.unit})
-                        </span>
-                      ) : (
-                        <span className="text-[#22C55E] font-semibold">(Available)</span>
-                      )}
-                    </span>
+                {previewRequirements.map((req, idx) => (
+                  <div key={idx} className="flex items-center justify-between">
+                    <span className="text-[#292524] font-medium">{req.name}</span>
+                    {req.shortage > 0 ? (
+                      <span className="inline-flex items-center gap-1 text-[#DC2626] font-semibold">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        Need {req.required} {req.unit} (Short {req.shortage})
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[#52796F] font-semibold">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {req.required} {req.unit} ready ({req.available} avail)
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
@@ -883,303 +946,277 @@ export default function Production() {
               Cancel
             </Button>
             <Button type="submit" loading={creating}>
-              Create Plan
+              Create Production Plan
             </Button>
           </div>
         </form>
       </Modal>
 
+      {/* Plan Details, 7-Stage Workflow Timeline & Artisan Assignment Modal */}
       <Modal
         isOpen={detailOpen}
         onClose={() => setDetailOpen(false)}
-        title={`Production Plan — ${detailData?.production?.planNumber || ''}`}
+        title={
+          detailData?.production
+            ? `Batch ${detailData.production.planNumber} — Workflow & Artisans`
+            : 'Production Plan Details'
+        }
         size="xl"
       >
         {detailLoading ? (
-          <Loader label="Loading production workflow..." />
-        ) : (
-          detailData?.production && (
-            <div className="space-y-6">
-              {detailError && (
-                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#EF4444]">
-                  {detailError}
-                </div>
-              )}
+          <Loader label="Loading workflow details..." />
+        ) : detailData?.production ? (
+          <div className="space-y-5">
+            {detailError && (
+              <div className="px-3 py-2 rounded-xl bg-[#DC2626]/10 border border-[#DC2626]/30 text-xs text-[#DC2626]">
+                {detailError}
+              </div>
+            )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-100 text-sm">
+            {/* Header Summary with Product Photo */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-[#F0E9DC]/70 border border-[#E3D8C8]">
+              <div className="flex items-center gap-3.5">
+                <img
+                  src={getProductImage(detailData.production.product)}
+                  alt={detailData.production.product?.name}
+                  onError={handleImageError()}
+                  className="w-16 h-16 rounded-2xl object-cover border border-[#E3D8C8] shrink-0"
+                />
                 <div>
-                  <p className="text-xs text-[#6B7280]">Product</p>
-                  <p className="font-semibold text-[#111827]">
+                  <p className="text-xs font-semibold text-[#8B4513]">
+                    {detailData.production.order?.orderNumber} ·{' '}
+                    {detailData.production.order?.customer?.name || 'Customer'}
+                  </p>
+                  <h4 className="text-base font-bold text-[#292524]">
                     {detailData.production.product?.name}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-[#6B7280]">Order</p>
-                  <p className="font-semibold text-[#111827]">
-                    {detailData.production.order?.orderNumber}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-[#6B7280]">Progress</p>
-                  <p className="font-semibold text-[#111827]">
-                    {detailData.production.completedQuantity} /{' '}
-                    {detailData.production.plannedQuantity} {detailData.production.product?.unit}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-[#6B7280]">Materials Consumed</p>
-                  <p className="font-semibold text-[#111827]">
-                    {detailData.production.materialsConsumed ? 'Yes (Deducted)' : 'Not yet'}
+                  </h4>
+                  <p className="text-xs text-[#78716C]">
+                    Target: {detailData.production.plannedQuantity} • Completed:{' '}
+                    {detailData.production.completedQuantity} • Unassigned: {unassignedInDetail}
                   </p>
                 </div>
               </div>
+              <span
+                className={`self-start px-3 py-1 rounded-full text-xs font-semibold ${
+                  PLAN_BADGE[detailData.production.status] || 'bg-[#F0E9DC] text-[#78716C]'
+                }`}
+              >
+                {detailData.production.status}
+              </span>
+            </div>
 
-              <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-[#111827]">
-                  Material Requirements & Shortages
-                </h3>
-                {!detailData.materialAnalysis?.items?.length ? (
-                  <p className="text-xs text-[#6B7280]">
-                    No material recipe configured for this product.
-                  </p>
-                ) : (
-                  <div className="border border-slate-200 rounded-xl overflow-hidden">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 text-[#6B7280]">
-                        <tr>
-                          <th className="px-4 py-2.5">Raw Material</th>
-                          <th className="px-4 py-2.5">Required</th>
-                          <th className="px-4 py-2.5">Current Stock</th>
-                          <th className="px-4 py-2.5">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {detailData.materialAnalysis.items.map((item, i) => (
-                          <tr key={i}>
-                            <td className="px-4 py-2.5 font-medium text-[#111827]">
-                              {item.materialName}
-                            </td>
-                            <td className="px-4 py-2.5">
-                              {item.requiredQuantity} {item.unit}
-                            </td>
-                            <td className="px-4 py-2.5">
-                              {item.availableStock} {item.unit}
-                            </td>
-                            <td className="px-4 py-2.5">
-                              {detailData.production.materialsConsumed ? (
-                                <span className="inline-flex items-center gap-1 text-[#22C55E] font-medium">
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  Consumed
-                                </span>
-                              ) : item.isSufficient ? (
-                                <span className="inline-flex items-center gap-1 text-[#22C55E] font-medium">
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  Sufficient
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 text-[#F59E0B] font-medium">
-                                  <AlertTriangle className="w-3.5 h-3.5" />
-                                  Short by {item.shortageQuantity} {item.unit}
-                                </span>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+            {/* 7-Stage Craft Workflow Timeline */}
+            <div className="p-4 rounded-2xl bg-[#FFFCF5] border border-[#E3D8C8]">
+              <h5 className="text-xs font-semibold uppercase tracking-wider text-[#78716C] mb-3">
+                7-Stage Kottravai Craft Workflow
+              </h5>
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                {WORKFLOW_STAGES.map((stage, idx) => {
+                  const done = idx < activeStageIdx;
+                  const current = idx === activeStageIdx;
+                  return (
+                    <div
+                      key={stage}
+                      className={`p-2.5 rounded-xl border text-center transition ${
+                        current
+                          ? 'bg-[#8B4513] text-white border-[#8B4513]'
+                          : done
+                          ? 'bg-[#52796F]/15 text-[#52796F] border-[#52796F]/30'
+                          : 'bg-[#F0E9DC]/50 text-[#78716C] border-[#E3D8C8]'
+                      }`}
+                    >
+                      <p className="text-[10px] font-bold">Step {idx + 1}</p>
+                      <p className="mt-0.5 text-[11px] font-semibold leading-tight">{stage}</p>
+                    </div>
+                  );
+                })}
               </div>
+            </div>
 
+            {/* Update Stage + Assign Artisan */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <form
                 onSubmit={handleStatusUpdate}
-                className="p-4 rounded-xl border border-slate-200 bg-white space-y-3"
+                className="p-4 rounded-2xl bg-[#FFFCF5] border border-[#E3D8C8] space-y-3"
               >
-                <h3 className="text-sm font-semibold text-[#111827]">Update Workflow Status</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <select
-                    value={nextPlanStatus}
-                    onChange={(e) => setNextPlanStatus(e.target.value)}
-                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                  >
-                    {PRODUCTION_STATUSES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="text"
-                    value={statusNote}
-                    onChange={(e) => setStatusNote(e.target.value)}
-                    placeholder="Optional transition note..."
-                    className="sm:col-span-2 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <p className="text-xs text-[#6B7280]">
-                    Moving to &ldquo;In Progress&rdquo; deducts required raw materials once.
-                  </p>
-                  <Button type="submit" size="sm" loading={updatingPlanStatus}>
-                    Update Status
-                  </Button>
-                </div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#78716C]">
+                  Advance Production Stage
+                </p>
+                <select
+                  value={nextPlanStatus}
+                  onChange={(e) => setNextPlanStatus(e.target.value)}
+                  className={inputClass}
+                >
+                  {PRODUCTION_STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={statusNote}
+                  onChange={(e) => setStatusNote(e.target.value)}
+                  placeholder="Optional stage note..."
+                  className={inputClass}
+                />
+                <Button type="submit" loading={updatingPlanStatus} size="sm">
+                  Update Stage
+                </Button>
               </form>
 
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-[#111827]">
-                    Artisan Assignments ({unassignedInDetail} unassigned)
-                  </h3>
+              <form
+                onSubmit={handleAssignArtisan}
+                className="p-4 rounded-2xl bg-[#FFFCF5] border border-[#E3D8C8] space-y-3"
+              >
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#78716C] flex items-center gap-1.5">
+                  <UserPlus className="w-3.5 h-3.5 text-[#8B4513]" />
+                  Allocate Artisan ({unassignedInDetail} left)
+                </p>
+                <select
+                  required
+                  value={assignForm.artisan}
+                  onChange={(e) => setAssignForm({ ...assignForm, artisan: e.target.value })}
+                  className={inputClass}
+                >
+                  <option value="">Select artisan...</option>
+                  {artisans.map((art) => (
+                    <option key={art._id} value={art._id}>
+                      {art.name} ({art.skills?.[0] || 'Craft'})
+                    </option>
+                  ))}
+                </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    placeholder="Qty"
+                    value={assignForm.assignedQuantity}
+                    onChange={(e) =>
+                      setAssignForm({ ...assignForm, assignedQuantity: e.target.value })
+                    }
+                    className={inputClass}
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    placeholder="Rate ₹/unit"
+                    value={assignForm.ratePerUnit}
+                    onChange={(e) => setAssignForm({ ...assignForm, ratePerUnit: e.target.value })}
+                    className={inputClass}
+                  />
                 </div>
+                <Button type="submit" loading={assigning} size="sm">
+                  Assign Artisan
+                </Button>
+              </form>
+            </div>
 
-                {detailData.assignments?.length > 0 && (
-                  <div className="border border-slate-200 rounded-xl overflow-hidden">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 text-[#6B7280]">
-                        <tr>
-                          <th className="px-4 py-2.5">Artisan</th>
-                          <th className="px-4 py-2.5">Completed / Assigned</th>
-                          <th className="px-4 py-2.5">Rate</th>
-                          <th className="px-4 py-2.5">Status</th>
-                          <th className="px-4 py-2.5 text-right">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {detailData.assignments.map((asg) => (
-                          <tr key={asg._id}>
-                            <td className="px-4 py-2.5 font-medium text-[#111827]">
+            {/* Assigned Artisans + Stage History */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-4 rounded-2xl bg-[#FFFCF5] border border-[#E3D8C8] space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#78716C]">
+                  Allocated Artisans
+                </p>
+                {(detailData.assignments || []).length === 0 ? (
+                  <p className="text-xs text-[#78716C]">No artisans assigned yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {detailData.assignments.map((asg) => (
+                      <div
+                        key={asg._id}
+                        className="p-2.5 rounded-xl bg-[#F0E9DC]/60 border border-[#E3D8C8] flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <img
+                            src={getArtisanPhoto(asg.artisan)}
+                            alt={asg.artisan?.name}
+                            onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
+                            className="w-8 h-8 rounded-full object-cover border border-[#D4A373]"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#292524] truncate">
                               {asg.artisan?.name}
-                            </td>
-                            <td className="px-4 py-2.5">
-                              {asg.completedQuantity} / {asg.assignedQuantity}
-                            </td>
-                            <td className="px-4 py-2.5">{formatCurrency(asg.ratePerUnit)}</td>
-                            <td className="px-4 py-2.5">{asg.status}</td>
-                            <td className="px-4 py-2.5 text-right">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setProgressTarget(asg);
-                                  setProgressValue(String(asg.completedQuantity));
-                                  setProgressError('');
-                                }}
-                                className="text-[#2563EB] font-medium hover:underline cursor-pointer"
-                              >
-                                Update Progress
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                {unassignedInDetail > 0 && (
-                  <form
-                    onSubmit={handleAssignArtisan}
-                    className="grid grid-cols-1 sm:grid-cols-4 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200"
-                  >
-                    <select
-                      required
-                      value={assignForm.artisan}
-                      onChange={(e) => setAssignForm({ ...assignForm, artisan: e.target.value })}
-                      className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                    >
-                      <option value="">Select artisan...</option>
-                      {artisans
-                        .filter((a) => a.isActive)
-                        .map((a) => (
-                          <option key={a._id} value={a._id}>
-                            {a.name}
-                          </option>
-                        ))}
-                    </select>
-                    <input
-                      type="number"
-                      min="1"
-                      max={unassignedInDetail}
-                      required
-                      placeholder={`Qty (max ${unassignedInDetail})`}
-                      value={assignForm.assignedQuantity}
-                      onChange={(e) =>
-                        setAssignForm({ ...assignForm, assignedQuantity: e.target.value })
-                      }
-                      className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.5"
-                      required
-                      placeholder="Rate / unit (₹)"
-                      value={assignForm.ratePerUnit}
-                      onChange={(e) =>
-                        setAssignForm({ ...assignForm, ratePerUnit: e.target.value })
-                      }
-                      className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                    />
-                    <Button type="submit" size="sm" loading={assigning}>
-                      <UserPlus className="w-3.5 h-3.5" />
-                      Assign
-                    </Button>
-                  </form>
-                )}
-              </div>
-
-              {detailData.production.history?.length > 0 && (
-                <div className="space-y-2">
-                  <h3 className="text-sm font-semibold text-[#111827] flex items-center gap-1.5">
-                    <History className="w-4 h-4 text-[#2563EB]" />
-                    Production History
-                  </h3>
-                  <div className="space-y-1.5 text-xs text-[#6B7280]">
-                    {detailData.production.history.map((h, i) => (
-                      <div key={i} className="flex items-center justify-between py-1 border-b border-slate-100">
-                        <span>
-                          <strong className="text-[#111827]">{h.status}</strong> — {h.note}
-                        </span>
-                        <span>{formatDate(h.updatedAt)}</span>
+                            </p>
+                            <p className="text-[#78716C]">
+                              {asg.completedQuantity}/{asg.assignedQuantity} units ·{' '}
+                              {formatCurrency(asg.ratePerUnit)}/unit
+                            </p>
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setProgressTarget(asg);
+                            setProgressValue(String(asg.completedQuantity));
+                            setProgressError('');
+                          }}
+                        >
+                          Log
+                        </Button>
                       </div>
                     ))}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#FFFCF5] border border-[#E3D8C8] space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#78716C] flex items-center gap-1.5">
+                  <History className="w-3.5 h-3.5" />
+                  Stage Audit Log
+                </p>
+                {(detailData.production.stageHistory || []).length === 0 ? (
+                  <p className="text-xs text-[#78716C]">No stage logs yet.</p>
+                ) : (
+                  <div className="space-y-1.5 text-xs">
+                    {detailData.production.stageHistory.map((h, i) => (
+                      <div key={i} className="p-2 rounded-xl bg-[#F0E9DC]/50 border border-[#E3D8C8]">
+                        <span className="font-semibold text-[#8B4513]">{h.stage}</span>
+                        {h.note && <span className="text-[#292524]"> — {h.note}</span>}
+                        <p className="text-[11px] text-[#78716C]">{formatDate(h.updatedAt)}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          )
-        )}
+          </div>
+        ) : null}
       </Modal>
 
+      {/* Update Completed Units Modal */}
       <Modal
         isOpen={Boolean(progressTarget)}
         onClose={() => setProgressTarget(null)}
-        title="Update Work Progress"
-        subtitle={`Assigned: ${progressTarget?.assignedQuantity ?? 0} units`}
+        title="Log Completed Craft Units"
         size="sm"
       >
         <form onSubmit={handleUpdateProgress} className="space-y-4">
           {progressError && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#EF4444]">
+            <div className="px-3 py-2 rounded-xl bg-[#DC2626]/10 border border-[#DC2626]/30 text-xs text-[#DC2626]">
               {progressError}
             </div>
           )}
-
+          <div className="p-3 rounded-xl bg-[#F0E9DC]/70 border border-[#E3D8C8] text-xs text-[#292524]">
+            Assigned Units: <strong>{progressTarget?.assignedQuantity}</strong>
+          </div>
           <div>
-            <label className="block text-sm font-medium text-[#111827]">
-              Completed Quantity (max {progressTarget?.assignedQuantity ?? 0}) *
+            <label className="block text-xs font-medium text-[#78716C] mb-1">
+              Total Completed Units
             </label>
             <input
               type="number"
               min="0"
-              max={progressTarget?.assignedQuantity ?? 0}
+              max={progressTarget?.assignedQuantity}
               required
               value={progressValue}
               onChange={(e) => setProgressValue(e.target.value)}
-              className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              className={inputClass}
             />
           </div>
-
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setProgressTarget(null)}>
               Cancel

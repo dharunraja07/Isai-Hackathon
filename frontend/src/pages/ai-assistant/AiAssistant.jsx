@@ -1,15 +1,4 @@
 import {
-  AlertCircle,
-  BarChart3,
-  Bot,
-  Boxes,
-  CheckCircle2,
-  Send,
-  Sparkles,
-  TrendingUp,
-  UserCheck,
-} from 'lucide-react';
-import {
   BarElement,
   CategoryScale,
   Chart as ChartJS,
@@ -17,6 +6,19 @@ import {
   LinearScale,
   Tooltip,
 } from 'chart.js';
+import {
+  AlertCircle,
+  AlertTriangle,
+  BarChart3,
+  Bot,
+  Boxes,
+  CheckCircle2,
+  Clock,
+  Send,
+  Sparkles,
+  TrendingUp,
+  UserCheck,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Bar } from 'react-chartjs-2';
 import Button from '../../components/common/Button';
@@ -24,7 +26,8 @@ import Loader from '../../components/common/Loader';
 import MainLayout from '../../components/layout/MainLayout';
 import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
-import { formatCurrency } from '../../utils/formatters';
+import { formatCurrency, formatDate } from '../../utils/formatters';
+import { getProductImage, handleImageError } from '../../utils/productImages';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
 
@@ -43,9 +46,9 @@ const ARTISAN_PROMPTS = [
 ];
 
 const RISK_BADGE = {
-  Critical: 'bg-red-50 text-[#EF4444]',
-  Warning: 'bg-amber-50 text-[#F59E0B]',
-  Healthy: 'bg-emerald-50 text-[#22C55E]',
+  Critical: 'bg-[#DC2626]/15 text-[#DC2626]',
+  Warning: 'bg-[#D97706]/15 text-[#D97706]',
+  Healthy: 'bg-[#52796F]/15 text-[#52796F]',
 };
 
 export default function AiAssistant() {
@@ -58,8 +61,8 @@ export default function AiAssistant() {
     {
       role: 'assistant',
       text: isArtisan
-        ? 'Hello! Ask me about your assigned work, attendance, or personal payment status.'
-        : 'Hello! Ask me about low-stock materials, delayed orders, production progress, pending wages, top artisans, or monthly sales.',
+        ? 'Namaste! Ask me about your assigned Kottravai craft batches, attendance, or pending wage payouts.'
+        : 'Namaste! Ask Kottravai AI about low-stock coconut shells/wax, delayed orders, production completion predictions, or artisan output.',
       source: 'system',
     },
   ]);
@@ -74,12 +77,16 @@ export default function AiAssistant() {
   const [demLoading, setDemLoading] = useState(false);
   const [demError, setDemError] = useState('');
 
+  const [delayPlans, setDelayPlans] = useState([]);
+  const [delayLoading, setDelayLoading] = useState(false);
+  const [referenceNow] = useState(() => Date.now());
+
   const [productions, setProductions] = useState([]);
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [recData, setRecData] = useState(null);
   const [recLoading, setRecLoading] = useState(false);
   const [recError, setRecError] = useState('');
-  const [assignRate, setAssignRate] = useState('35');
+  const [assignRate, setAssignRate] = useState('65');
   const [approvingId, setApprovingId] = useState('');
   const [approveFeedback, setApproveFeedback] = useState({ type: '', text: '' });
 
@@ -120,6 +127,23 @@ export default function AiAssistant() {
       ignore = true;
     };
   }, [isArtisan, activeTab, demForecast]);
+
+  useEffect(() => {
+    if (isArtisan || activeTab !== 'delays') return;
+    let ignore = false;
+    api
+      .get('/productions', { params: { limit: 50 } })
+      .then((res) => {
+        if (!ignore) setDelayPlans(res.data?.data?.productions || []);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!ignore) setDelayLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [isArtisan, activeTab]);
 
   useEffect(() => {
     if (isArtisan || activeTab !== 'recommendations') return;
@@ -243,7 +267,7 @@ export default function AiAssistant() {
               ...(demForecast.historical || []).map((h) => h.total_amount),
               ...(demForecast.forecast || []).map(() => null),
             ],
-            backgroundColor: '#2563EB',
+            backgroundColor: '#8B4513',
             borderRadius: 6,
           },
           {
@@ -252,229 +276,212 @@ export default function AiAssistant() {
               ...(demForecast.historical || []).map(() => null),
               ...(demForecast.forecast || []).map((f) => f.predicted_amount),
             ],
-            backgroundColor: '#93C5FD',
+            backgroundColor: '#D4A373',
             borderRadius: 6,
           },
         ],
       }
     : null;
 
+  const inputClass =
+    'px-3 py-2 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]';
+
   return (
-    <MainLayout title="AI Assistant & Insights">
+    <MainLayout title="AI Insights & Assistant">
       <div className="space-y-5">
         {!isArtisan && (
-          <div className="flex items-center gap-2 border-b border-slate-200 overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setActiveTab('chat')}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition cursor-pointer whitespace-nowrap ${
-                activeTab === 'chat'
-                  ? 'border-[#2563EB] text-[#2563EB]'
-                  : 'border-transparent text-[#6B7280] hover:text-[#111827]'
-              }`}
-            >
-              <Sparkles className="w-4 h-4" />
-              ERP Assistant
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!invForecast) setInvLoading(true);
-                setActiveTab('inventory');
-              }}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition cursor-pointer whitespace-nowrap ${
-                activeTab === 'inventory'
-                  ? 'border-[#2563EB] text-[#2563EB]'
-                  : 'border-transparent text-[#6B7280] hover:text-[#111827]'
-              }`}
-            >
-              <Boxes className="w-4 h-4" />
-              Inventory Forecast
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!demForecast) setDemLoading(true);
-                setActiveTab('demand');
-              }}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition cursor-pointer whitespace-nowrap ${
-                activeTab === 'demand'
-                  ? 'border-[#2563EB] text-[#2563EB]'
-                  : 'border-transparent text-[#6B7280] hover:text-[#111827]'
-              }`}
-            >
-              <TrendingUp className="w-4 h-4" />
-              Demand Forecast
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (selectedPlanId) setRecLoading(true);
-                setActiveTab('recommendations');
-              }}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition cursor-pointer whitespace-nowrap ${
-                activeTab === 'recommendations'
-                  ? 'border-[#2563EB] text-[#2563EB]'
-                  : 'border-transparent text-[#6B7280] hover:text-[#111827]'
-              }`}
-            >
-              <UserCheck className="w-4 h-4" />
-              Artisan Recommendations
-            </button>
+          <div className="w-full overflow-x-auto no-scrollbar">
+            <div className="inline-flex min-w-max rounded-2xl border border-[#E3D8C8] bg-[#F0E9DC] p-1 gap-1">
+              {[
+                { id: 'chat', label: 'AI Assistant', icon: Bot },
+                { id: 'inventory', label: 'Material Forecast', icon: Boxes },
+                { id: 'demand', label: 'Demand Forecast', icon: TrendingUp },
+                { id: 'delays', label: 'Delays & ETA', icon: Clock },
+                { id: 'recommendations', label: 'Artisan Match', icon: UserCheck },
+              ].map((tab) => {
+                const Icon = tab.icon;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      if (tab.id === 'inventory' && !invForecast) setInvLoading(true);
+                      if (tab.id === 'demand' && !demForecast) setDemLoading(true);
+                      if (tab.id === 'delays' && delayPlans.length === 0) setDelayLoading(true);
+                      if (tab.id === 'recommendations' && !recData) setRecLoading(true);
+                      setActiveTab(tab.id);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                      activeTab === tab.id
+                        ? 'bg-[#8B4513] text-white shadow-sm'
+                        : 'text-[#78716C] hover:text-[#292524]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
+        {/* Tab 1: Chat */}
         {activeTab === 'chat' && (
-          <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden flex flex-col">
-            <div className="p-4 border-b border-slate-100 bg-slate-50/60">
-              <p className="text-xs font-medium text-[#6B7280] mb-2">Suggested Questions</p>
-              <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div className="lg:col-span-2 bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-sm flex flex-col h-[440px] sm:h-[520px]">
+              <div className="px-5 py-4 border-b border-[#E3D8C8] flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#8B4513]/10 text-[#8B4513] flex items-center justify-center">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold text-[#292524]">Kottravai Intelligence</h2>
+                    <p className="text-xs text-[#78716C]">
+                      Real-time Q&A grounded on MongoDB & Python FastAPI
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-5 space-y-3">
+                {messages.map((msg, idx) => (
+                  <div
+                    key={idx}
+                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  >
+                    <div
+                      className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
+                        msg.role === 'user'
+                          ? 'bg-[#8B4513] text-white'
+                          : 'bg-[#F0E9DC] text-[#292524] border border-[#E3D8C8]'
+                      }`}
+                    >
+                      <p className="whitespace-pre-wrap">{msg.text}</p>
+                      {msg.note && (
+                        <p className="mt-1 text-[11px] opacity-75">{msg.note}</p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {asking && (
+                  <div className="text-xs text-[#78716C] italic">Analyzing cluster metrics...</div>
+                )}
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  sendQuestion(question);
+                }}
+                className="p-3.5 border-t border-[#E3D8C8] flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  placeholder="Ask about coconut shells, orders, wages, or delays..."
+                  className="flex-1 px-3.5 py-2 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]"
+                />
+                <Button type="submit" loading={asking}>
+                  <Send className="w-4 h-4" />
+                  Ask
+                </Button>
+              </form>
+            </div>
+
+            <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 shadow-sm space-y-3">
+              <h3 className="text-sm font-bold text-[#292524]">Suggested ERP Queries</h3>
+              <p className="text-xs text-[#78716C]">
+                Click any prompt to query live Kottravai demo records:
+              </p>
+              <div className="space-y-2">
                 {promptChips.map((chip) => (
                   <button
                     key={chip}
                     type="button"
-                    disabled={asking}
                     onClick={() => sendQuestion(chip)}
-                    className="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-medium text-[#111827] hover:border-[#2563EB] hover:text-[#2563EB] transition cursor-pointer"
+                    className="w-full text-left px-3.5 py-2.5 rounded-xl bg-[#F0E9DC]/70 border border-[#E3D8C8] text-xs font-medium text-[#292524] hover:border-[#8B4513] hover:text-[#8B4513] transition cursor-pointer"
                   >
                     {chip}
                   </button>
                 ))}
               </div>
             </div>
-
-            <div className="p-4 sm:p-6 space-y-4 max-h-[420px] overflow-y-auto">
-              {messages.map((msg, idx) => (
-                <div
-                  key={idx}
-                  className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                >
-                  <div
-                    className={`max-w-[88%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-sm whitespace-pre-line ${
-                      msg.role === 'user'
-                        ? 'bg-[#2563EB] text-white'
-                        : 'bg-slate-100 text-[#111827]'
-                    }`}
-                  >
-                    {msg.role === 'assistant' && (
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#2563EB] mb-1">
-                        <Bot className="w-3.5 h-3.5" />
-                        <span>
-                          {msg.source === 'gemini-2.5-flash'
-                            ? 'Gemini ERP Assistant'
-                            : 'Verified ERP Assistant'}
-                        </span>
-                      </div>
-                    )}
-                    <p>{msg.text}</p>
-                    {msg.note && (
-                      <p className="mt-2 text-[11px] text-[#6B7280] border-t border-slate-200 pt-1.5">
-                        {msg.note}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ))}
-              {asking && (
-                <div className="text-xs text-[#6B7280] flex items-center gap-2">
-                  <span className="h-3 w-3 animate-spin rounded-full border-2 border-[#2563EB] border-t-transparent" />
-                  Querying authorized ERP records...
-                </div>
-              )}
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                sendQuestion(question);
-              }}
-              className="p-3 sm:p-4 border-t border-slate-200 flex items-center gap-2"
-            >
-              <input
-                type="text"
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                placeholder="Ask about stock, orders, production, or wages..."
-                className="flex-1 px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-              />
-              <Button type="submit" loading={asking} disabled={!question.trim()}>
-                <Send className="w-4 h-4" />
-                <span className="hidden sm:inline">Ask</span>
-              </Button>
-            </form>
           </div>
         )}
 
+        {/* Tab 2: Inventory Forecast */}
         {!isArtisan && activeTab === 'inventory' && (
-          <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-semibold text-[#111827]">
-                  AI Inventory Depletion & Reorder Forecast
-                </h2>
-                <p className="text-xs text-[#6B7280]">
-                  Analyzes current stock, 30-day consumption history, and unconsumed production demand.
-                </p>
-              </div>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  setInvLoading(true);
-                  setInvForecast(null);
-                }}
-              >
-                Refresh Forecast
-              </Button>
-            </div>
-
+          <div className="space-y-4">
             {invLoading ? (
-              <Loader label="Running inventory forecast..." />
+              <Loader label="Running raw material consumption forecast..." />
             ) : invError ? (
-              <div className="p-6 flex items-center gap-2 text-sm text-[#EF4444]">
+              <div className="bg-[#FFFCF5] border border-[#DC2626]/30 rounded-2xl p-5 text-sm text-[#DC2626] flex items-center gap-2">
                 <AlertCircle className="w-4 h-4" />
                 <span>{invError}</span>
               </div>
             ) : (
-              invForecast && (
-                <>
-                  <div className="md:hidden divide-y divide-slate-100">
-                    {invForecast.predictions.map((p) => (
-                      <div key={p.material_id} className="p-4 space-y-2.5">
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm">
+                    <p className="text-xs text-[#78716C]">Critical Shortages</p>
+                    <p className="mt-1 text-2xl font-bold text-[#DC2626]">
+                      {invForecast?.summary?.critical ?? 0}
+                    </p>
+                  </div>
+                  <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm">
+                    <p className="text-xs text-[#78716C]">Reorder Warnings</p>
+                    <p className="mt-1 text-2xl font-bold text-[#D97706]">
+                      {invForecast?.summary?.warning ?? 0}
+                    </p>
+                  </div>
+                  <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm">
+                    <p className="text-xs text-[#78716C]">Healthy Materials</p>
+                    <p className="mt-1 text-2xl font-bold text-[#52796F]">
+                      {invForecast?.summary?.healthy ?? 0}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-sm overflow-hidden">
+                  <div className="md:hidden divide-y divide-[#E3D8C8]">
+                    {(invForecast?.forecasts || []).map((f) => (
+                      <div key={f.material_id} className="p-4 space-y-2">
                         <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="font-semibold text-[#111827]">{p.name}</p>
-                            <p className="text-xs text-[#6B7280]">
-                              Stock: {p.available_stock} {p.unit} (Min {p.minimum_stock})
+                          <div className="min-w-0">
+                            <p className="font-semibold text-sm text-[#292524] truncate">{f.name}</p>
+                            <p className="text-xs text-[#78716C]">
+                              Burn: {f.avg_daily_consumption} {f.unit}/day
                             </p>
                           </div>
                           <span
-                            className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                              RISK_BADGE[p.risk_level] || ''
+                            className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                              RISK_BADGE[f.risk_level] || 'bg-[#F0E9DC] text-[#78716C]'
                             }`}
                           >
-                            {p.risk_level}
+                            {f.risk_level}
                           </span>
                         </div>
-                        <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-2.5 text-xs">
+                        <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#F0E9DC]/70 border border-[#E3D8C8] p-2.5 text-xs">
                           <div>
-                            <p className="text-[#6B7280]">Daily Usage</p>
-                            <p className="font-semibold text-[#111827]">
-                              {p.effective_daily_usage} {p.unit}
+                            <p className="text-[#78716C]">Available</p>
+                            <p className="font-bold text-[#292524]">
+                              {f.available_stock} {f.unit}
                             </p>
                           </div>
                           <div>
-                            <p className="text-[#6B7280]">Depletion</p>
-                            <p className="font-semibold text-[#111827]">
-                              {p.estimated_days_until_depletion !== null
-                                ? `${p.estimated_days_until_depletion}d`
-                                : '—'}
+                            <p className="text-[#78716C]">Stockout</p>
+                            <p className="font-semibold text-[#292524]">
+                              {f.days_remaining != null ? `${f.days_remaining}d` : 'Stable'}
                             </p>
                           </div>
                           <div>
-                            <p className="text-[#6B7280]">Reorder</p>
-                            <p className="font-semibold text-[#2563EB]">
-                              {p.suggested_reorder_quantity} {p.unit}
+                            <p className="text-[#78716C]">Reorder</p>
+                            <p className="font-bold text-[#8B4513]">
+                              {f.recommended_reorder_qty > 0
+                                ? `+${f.recommended_reorder_qty}`
+                                : 'OK'}
                             </p>
                           </div>
                         </div>
@@ -483,270 +490,282 @@ export default function AiAssistant() {
                   </div>
 
                   <div className="hidden md:block overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-                          <th className="px-6 py-3">Material</th>
-                          <th className="px-6 py-3">Available</th>
-                          <th className="px-6 py-3">Daily Usage</th>
-                          <th className="px-6 py-3">Upcoming Demand</th>
-                          <th className="px-6 py-3">Est. Depletion</th>
-                          <th className="px-6 py-3">Suggested Reorder</th>
-                          <th className="px-6 py-3">Risk</th>
+                    <table className="w-full text-sm text-left">
+                      <thead className="bg-[#F0E9DC] text-xs font-semibold uppercase tracking-wider text-[#78716C] border-b border-[#E3D8C8]">
+                        <tr>
+                          <th className="px-4 py-3">Raw Material</th>
+                          <th className="px-4 py-3">Available</th>
+                          <th className="px-4 py-3">Daily Burn</th>
+                          <th className="px-4 py-3">Days Until Stockout</th>
+                          <th className="px-4 py-3">Risk Level</th>
+                          <th className="px-4 py-3">Recommended Reorder</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 text-sm">
-                        {invForecast.predictions.map((p) => (
-                          <tr key={p.material_id} className="hover:bg-slate-50/60">
-                            <td className="px-6 py-3.5 font-medium text-[#111827]">{p.name}</td>
-                            <td className="px-6 py-3.5 text-[#6B7280]">
-                              {p.available_stock} {p.unit}
+                      <tbody className="divide-y divide-[#E3D8C8]">
+                        {(invForecast?.forecasts || []).map((f) => (
+                          <tr key={f.material_id} className="hover:bg-[#F0E9DC]/40">
+                            <td className="px-4 py-3 font-semibold text-[#292524]">{f.name}</td>
+                            <td className="px-4 py-3 text-xs text-[#292524]">
+                              {f.available_stock} {f.unit}
                             </td>
-                            <td className="px-6 py-3.5 text-[#6B7280]">
-                              {p.effective_daily_usage} {p.unit}/day
+                            <td className="px-4 py-3 text-xs text-[#78716C]">
+                              {f.avg_daily_consumption} {f.unit}/day
                             </td>
-                            <td className="px-6 py-3.5 text-[#6B7280]">
-                              {p.upcoming_production_demand} {p.unit}
+                            <td className="px-4 py-3 text-xs font-semibold text-[#292524]">
+                              {f.days_remaining != null ? `${f.days_remaining} days` : 'Stable'}
                             </td>
-                            <td className="px-6 py-3.5 font-semibold text-[#111827]">
-                              {p.estimated_days_until_depletion !== null
-                                ? `${p.estimated_days_until_depletion} days`
-                                : 'Stable (0 usage)'}
-                            </td>
-                            <td className="px-6 py-3.5 font-semibold text-[#2563EB]">
-                              {p.suggested_reorder_quantity > 0
-                                ? `${p.suggested_reorder_quantity} ${p.unit} (${formatCurrency(
-                                    p.estimated_reorder_cost
-                                  )})`
-                                : '—'}
-                            </td>
-                            <td className="px-6 py-3.5">
+                            <td className="px-4 py-3">
                               <span
                                 className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                                  RISK_BADGE[p.risk_level] || ''
+                                  RISK_BADGE[f.risk_level] || 'bg-[#F0E9DC] text-[#78716C]'
                                 }`}
                               >
-                                {p.risk_level}
+                                {f.risk_level}
                               </span>
+                            </td>
+                            <td className="px-4 py-3 text-xs text-[#8B4513] font-semibold">
+                              {f.recommended_reorder_qty > 0
+                                ? `+${f.recommended_reorder_qty} ${f.unit}`
+                                : 'No action needed'}
                             </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
-                </>
-              )
+                </div>
+              </>
             )}
           </div>
         )}
 
+        {/* Tab 3: Demand Forecast */}
         {!isArtisan && activeTab === 'demand' && (
-          <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-5 sm:p-6 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <BarChart3 className="w-5 h-5 text-[#2563EB]" />
-                <div>
-                  <h2 className="text-base font-semibold text-[#111827]">
-                    Order Demand Forecast
-                  </h2>
-                  <p className="text-xs text-[#6B7280]">
-                    Method: {demForecast?.method || 'Loading...'}
-                  </p>
-                </div>
-              </div>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  setDemLoading(true);
-                  setDemForecast(null);
-                }}
-              >
-                Recalculate
-              </Button>
-            </div>
-
+          <div className="space-y-4">
             {demLoading ? (
-              <Loader label="Running Pandas & Scikit-learn forecast..." />
+              <Loader label="Forecasting Kottravai order demand..." />
             ) : demError ? (
-              <div className="flex items-center gap-2 text-sm text-[#EF4444]">
-                <AlertCircle className="w-4 h-4" />
-                <span>{demError}</span>
+              <div className="bg-[#FFFCF5] border border-[#DC2626]/30 rounded-2xl p-5 text-sm text-[#DC2626]">
+                {demError}
               </div>
             ) : (
-              demForecast && (
-                <>
-                  <div
-                    className={`p-3.5 rounded-xl border text-xs ${
-                      demForecast.sufficient_data
-                        ? 'bg-blue-50 border-blue-200 text-[#2563EB]'
-                        : 'bg-amber-50 border-amber-200 text-amber-800'
-                    }`}
-                  >
-                    {demForecast.limitation_message}
+              <>
+                <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 shadow-sm">
+                  <div className="flex items-center justify-between mb-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#292524]">
+                        Sales & Demand Projection (Sample Trend + Live Orders)
+                      </h3>
+                      <p className="text-xs text-[#78716C]">
+                        Trend direction: <strong>{demForecast?.trend_direction || 'Steady'}</strong>
+                      </p>
+                    </div>
+                    <BarChart3 className="w-5 h-5 text-[#8B4513]" />
                   </div>
-
-                  {demandChartData && demForecast.historical.length > 0 && (
-                    <div className="h-64 sm:h-72">
+                  <div className="h-64 relative">
+                    {demandChartData && (
                       <Bar
+                        options={{ responsive: true, maintainAspectRatio: false }}
                         data={demandChartData}
-                        options={{
-                          responsive: true,
-                          maintainAspectRatio: false,
-                          plugins: { legend: { position: 'top' } },
-                        }}
                       />
-                    </div>
-                  )}
+                    )}
+                  </div>
+                </div>
 
-                  {demForecast.forecast.length > 0 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      {demForecast.forecast.map((f) => (
-                        <div
-                          key={f.month}
-                          className="p-4 rounded-xl bg-slate-50 border border-slate-200"
-                        >
-                          <p className="text-xs font-medium text-[#6B7280]">{f.month}</p>
-                          <p className="mt-1 text-lg font-bold text-[#111827]">
-                            {formatCurrency(f.predicted_amount)}
-                          </p>
-                          <p className="text-xs text-[#6B7280]">
-                            Est. Volume: {f.predicted_quantity} units
-                          </p>
-                        </div>
-                      ))}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {(demForecast?.forecast || []).map((f) => (
+                    <div
+                      key={f.month}
+                      className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm"
+                    >
+                      <p className="text-xs font-semibold text-[#8B4513]">{f.month} Forecast</p>
+                      <p className="mt-1 text-xl font-bold text-[#292524]">
+                        {formatCurrency(f.predicted_amount)}
+                      </p>
+                      <p className="text-xs text-[#78716C] mt-0.5">
+                        Estimated {f.predicted_orders} craft orders
+                      </p>
                     </div>
-                  )}
-                </>
-              )
+                  ))}
+                </div>
+              </>
             )}
           </div>
         )}
 
+        {/* Tab 4: Production Delay Detection & Order Completion Predictions */}
+        {!isArtisan && activeTab === 'delays' && (
+          <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 shadow-sm space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-[#292524]">
+                  Production Delay Detection & Completion Predictions
+                </h3>
+                <p className="text-xs text-[#78716C]">
+                  Predictive schedule health computed from planned vs completed units and target deadlines
+                </p>
+              </div>
+              <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#F0E9DC] text-[#78716C] border border-[#E3D8C8]">
+                Predictive Heuristic (Demo)
+              </span>
+            </div>
+
+            {delayLoading ? (
+              <Loader label="Evaluating schedule risks..." />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {delayPlans.map((plan) => {
+                  const pct = Math.min(
+                    100,
+                    Math.round(((plan.completedQuantity || 0) / (plan.plannedQuantity || 1)) * 100)
+                  );
+                  const deadlineMs = new Date(plan.expectedEndDate).getTime();
+                  const daysLeft = Math.ceil((deadlineMs - referenceNow) / (1000 * 60 * 60 * 24));
+                  const atRisk =
+                    plan.status !== 'Completed' && ((daysLeft <= 4 && pct < 75) || daysLeft < 0);
+                  const predictedStatus =
+                    plan.status === 'Completed'
+                      ? 'Completed On Time'
+                      : atRisk
+                      ? 'Delay Risk — Reallocate Artisan'
+                      : 'On Track for Deadline';
+
+                  return (
+                    <div
+                      key={plan._id}
+                      className="p-4 rounded-2xl bg-[#F0E9DC]/60 border border-[#E3D8C8] space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <img
+                            src={getProductImage(plan.product)}
+                            alt={plan.product?.name}
+                            onError={handleImageError()}
+                            className="w-11 h-11 rounded-xl object-cover border border-[#E3D8C8] shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#8B4513]">
+                              {plan.planNumber} · {plan.order?.orderNumber}
+                            </p>
+                            <p className="text-sm font-semibold text-[#292524] truncate">
+                              {plan.product?.name}
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                            plan.status === 'Completed'
+                              ? 'bg-[#52796F]/15 text-[#52796F]'
+                              : atRisk
+                              ? 'bg-[#DC2626]/15 text-[#DC2626]'
+                              : 'bg-[#52796F]/15 text-[#52796F]'
+                          }`}
+                        >
+                          {atRisk ? (
+                            <AlertTriangle className="w-3 h-3" />
+                          ) : (
+                            <CheckCircle2 className="w-3 h-3" />
+                          )}
+                          {predictedStatus}
+                        </span>
+                      </div>
+                      <div className="text-xs text-[#78716C] flex justify-between">
+                        <span>Progress: {pct}% ({plan.completedQuantity}/{plan.plannedQuantity})</span>
+                        <span>Due: {formatDate(plan.expectedEndDate)}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 5: Artisan Workload Recommendations */}
         {!isArtisan && activeTab === 'recommendations' && (
           <div className="space-y-4">
             {approveFeedback.text && (
               <div
-                className={`px-4 py-3 rounded-xl border text-sm flex items-center justify-between ${
+                className={`px-4 py-3 rounded-2xl border text-sm ${
                   approveFeedback.type === 'error'
-                    ? 'bg-red-50 border-red-200 text-[#EF4444]'
-                    : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    ? 'bg-[#DC2626]/10 border-[#DC2626]/30 text-[#DC2626]'
+                    : 'bg-[#52796F]/10 border-[#52796F]/30 text-[#52796F]'
                 }`}
               >
-                <span>{approveFeedback.text}</span>
-                <button
-                  type="button"
-                  onClick={() => setApproveFeedback({ type: '', text: '' })}
-                  className="text-xs font-medium underline cursor-pointer"
-                >
-                  Dismiss
-                </button>
+                {approveFeedback.text}
               </div>
             )}
 
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
+            <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="flex-1">
+                <label className="block text-xs font-medium text-[#78716C] mb-1">
+                  Production Plan
+                </label>
                 <select
                   value={selectedPlanId}
                   onChange={(e) => {
                     setRecLoading(true);
                     setSelectedPlanId(e.target.value);
                   }}
-                  className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2563EB] sm:w-80"
+                  className={`w-full ${inputClass}`}
                 >
-                  <option value="">Select production plan...</option>
                   {productions.map((p) => (
                     <option key={p._id} value={p._id}>
-                      {p.planNumber} — {p.product?.name} ({p.status})
+                      {p.planNumber} — {p.product?.name}
                     </option>
                   ))}
                 </select>
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="text-[#6B7280]">Rate/unit (₹):</span>
-                  <input
-                    type="number"
-                    min="0"
-                    value={assignRate}
-                    onChange={(e) => setAssignRate(e.target.value)}
-                    className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-200 text-sm"
-                  />
-                </div>
               </div>
-              <span className="text-xs text-[#6B7280]">
-                Manager approval required before assigning
-              </span>
+              <div className="sm:w-44">
+                <label className="block text-xs font-medium text-[#78716C] mb-1">
+                  Piece Rate (₹/unit)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  value={assignRate}
+                  onChange={(e) => setAssignRate(e.target.value)}
+                  className={`w-full ${inputClass}`}
+                />
+              </div>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-              {recLoading ? (
-                <Loader label="Scoring artisans by skills, workload & attendance..." />
-              ) : recError ? (
-                <div className="p-6 flex items-center gap-2 text-sm text-[#EF4444]">
-                  <AlertCircle className="w-4 h-4" />
-                  <span>{recError}</span>
-                </div>
-              ) : !recData ? (
-                <div className="p-10 text-center text-sm text-[#6B7280]">
-                  Select a production plan to view AI artisan recommendations.
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {recData.recommendations.map((rec) => (
-                    <div
-                      key={rec.artisan_id}
-                      className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                    >
-                      <div className="space-y-1.5">
-                        <div className="flex items-center gap-2.5">
-                          <p className="font-semibold text-[#111827]">{rec.name}</p>
-                          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-[#2563EB]">
-                            Score: {rec.match_score}/100
-                          </span>
-                        </div>
-                        <p className="text-xs text-[#6B7280]">
-                          Skills: {(rec.skills || []).join(', ') || 'General'} • Pending:{' '}
-                          {rec.current_pending_units} units • Attendance:{' '}
-                          {rec.recent_attendance_status}
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {rec.reasons.map((r) => (
-                            <span
-                              key={r}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-[11px] text-emerald-700"
-                            >
-                              <CheckCircle2 className="w-3 h-3" />
-                              {r}
-                            </span>
-                          ))}
-                        </div>
+            {recLoading ? (
+              <Loader label="Matching skilled artisans..." />
+            ) : recError ? (
+              <div className="bg-[#FFFCF5] border border-[#DC2626]/30 rounded-2xl p-5 text-sm text-[#DC2626]">
+                {recError}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {(recData?.recommendations || []).map((rec) => (
+                  <div
+                    key={rec.artisan_id}
+                    className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-3"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <h4 className="font-bold text-[#292524]">{rec.name}</h4>
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#8B4513]/15 text-[#8B4513]">
+                          Match {rec.match_score}%
+                        </span>
                       </div>
-
-                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                        <div className="text-left sm:text-right text-xs">
-                          <p className="text-[#6B7280]">Suggested Qty</p>
-                          <p className="font-bold text-[#111827] text-sm">
-                            {rec.recommended_quantity} units
-                          </p>
-                        </div>
-                        <Button
-                          size="sm"
-                          disabled={
-                            recData.production?.unassignedQuantity <= 0 ||
-                            approvingId === rec.artisan_id
-                          }
-                          loading={approvingId === rec.artisan_id}
-                          onClick={() => handleApproveAssignment(rec)}
-                        >
-                          {recData.production?.unassignedQuantity <= 0
-                            ? 'Plan Fully Assigned'
-                            : 'Approve & Assign'}
-                        </Button>
-                      </div>
+                      <p className="text-xs text-[#78716C] mt-1">
+                        Suggested Batch: <strong>{rec.recommended_quantity} units</strong>
+                      </p>
+                      <p className="text-xs text-[#78716C] mt-1">{rec.rationale}</p>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
+                    <Button
+                      size="sm"
+                      loading={approvingId === rec.artisan_id}
+                      onClick={() => handleApproveAssignment(rec)}
+                    >
+                      Approve & Assign
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

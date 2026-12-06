@@ -15,6 +15,7 @@ import Sidebar from './Sidebar';
 
 export default function MainLayout({ title, children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const { user } = useAuth();
   const isArtisan = user?.role === 'Artisan';
 
@@ -33,8 +34,13 @@ export default function MainLayout({ title, children }) {
       ];
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex">
-      <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+    <div className="min-h-screen bg-[#F5F0E6] text-[#292524] flex">
+      <Sidebar
+        isOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        collapsed={collapsed}
+        onToggleCollapse={() => setCollapsed((prev) => !prev)}
+      />
 
       <div className="flex-1 flex flex-col min-w-0">
         <Navbar title={title} onMenuClick={() => setSidebarOpen(true)} />
@@ -45,7 +51,7 @@ export default function MainLayout({ title, children }) {
 
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed bottom-0 inset-x-0 z-20 bg-white border-t border-slate-200 grid grid-cols-5 lg:hidden shadow-[0_-2px_10px_rgba(15,23,42,0.05)]"
+        className="fixed bottom-0 inset-x-0 z-20 bg-[#FFFCF5] border-t border-[#E3D8C8] grid grid-cols-5 lg:hidden shadow-[0_-2px_10px_rgba(41,37,36,0.06)]"
       >
         {mobileQuickLinks.map((item) => {
           const Icon = item.icon;
@@ -55,7 +61,7 @@ export default function MainLayout({ title, children }) {
               to={item.to}
               className={({ isActive }) =>
                 `flex flex-col items-center justify-center py-2 px-1 text-[11px] font-medium transition ${
-                  isActive ? 'text-[#2563EB]' : 'text-[#6B7280]'
+                  isActive ? 'text-[#8B4513]' : 'text-[#78716C]'
                 }`
               }
             >
@@ -67,7 +73,7 @@ export default function MainLayout({ title, children }) {
         <button
           type="button"
           onClick={() => setSidebarOpen(true)}
-          className="flex flex-col items-center justify-center py-2 px-1 text-[11px] font-medium text-[#6B7280] cursor-pointer"
+          className="flex flex-col items-center justify-center py-2 px-1 text-[11px] font-medium text-[#78716C] cursor-pointer"
         >
           <Menu className="w-5 h-5 mb-0.5" />
           <span>More</span>

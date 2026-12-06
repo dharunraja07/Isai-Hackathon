@@ -1,4 +1,4 @@
-import { AlertCircle, CalendarCheck, Plus } from 'lucide-react';
+import { AlertCircle, Calendar, CalendarCheck, List, Plus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import Button from '../../components/common/Button';
 import Loader from '../../components/common/Loader';
@@ -7,13 +7,28 @@ import MainLayout from '../../components/layout/MainLayout';
 import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
 import { formatDate, toInputDate } from '../../utils/formatters';
+import {
+  KOTTRAVAI_ARTISAN_FALLBACK,
+  getArtisanPhoto,
+  handleImageError,
+} from '../../utils/productImages';
 
 const STATUS_BADGE = {
-  Present: 'bg-emerald-50 text-[#22C55E]',
-  'Half-day': 'bg-amber-50 text-[#F59E0B]',
-  Absent: 'bg-red-50 text-[#EF4444]',
-  Leave: 'bg-slate-100 text-slate-600',
+  Present: 'bg-[#52796F]/15 text-[#52796F]',
+  'Half-day': 'bg-[#D97706]/15 text-[#D97706]',
+  Absent: 'bg-[#DC2626]/15 text-[#DC2626]',
+  Leave: 'bg-[#F0E9DC] text-[#78716C]',
 };
+
+function calcWorkingHours(checkIn, checkOut, status) {
+  if (status === 'Absent' || status === 'Leave') return '0.0h';
+  if (!checkIn || !checkOut) return status === 'Half-day' ? '4.0h' : '8.0h';
+  const [h1, m1] = String(checkIn).split(':').map(Number);
+  const [h2, m2] = String(checkOut).split(':').map(Number);
+  if (Number.isNaN(h1) || Number.isNaN(h2)) return '8.0h';
+  const mins = Math.max(0, h2 * 60 + (m2 || 0) - (h1 * 60 + (m1 || 0)));
+  return `${(mins / 60).toFixed(1)}h`;
+}
 
 export default function Attendance() {
   const { user } = useAuth();
@@ -30,6 +45,7 @@ export default function Attendance() {
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [dateFilter, setDateFilter] = useState('');
   const [artisanFilter, setArtisanFilter] = useState('');
+  const [viewMode, setViewMode] = useState('log');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -50,7 +66,7 @@ export default function Attendance() {
       .get('/attendance', {
         params: {
           page,
-          limit: 20,
+          limit: 30,
           date: dateFilter || undefined,
           artisan: artisanFilter || undefined,
         },
@@ -142,15 +158,31 @@ export default function Attendance() {
     }
   }
 
+  // Group records by date for the Calendar / Monthly Report view
+  const groupedDates = [];
+  const byDateMap = new Map();
+  for (const rec of records) {
+    const dayKey = toInputDate(rec.date);
+    if (!byDateMap.has(dayKey)) {
+      const bucket = { date: dayKey, entries: [] };
+      byDateMap.set(dayKey, bucket);
+      groupedDates.push(bucket);
+    }
+    byDateMap.get(dayKey).entries.push(rec);
+  }
+
+  const inputClass =
+    'w-full px-3 py-2 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]';
+
   return (
     <MainLayout title={isArtisan ? 'My Attendance' : 'Attendance'}>
       <div className="space-y-5">
         {feedback.text && (
           <div
-            className={`px-4 py-3 rounded-xl border text-sm flex items-center justify-between ${
+            className={`px-4 py-3 rounded-2xl border text-sm flex items-center justify-between ${
               feedback.type === 'error'
-                ? 'bg-red-50 border-red-200 text-[#EF4444]'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                ? 'bg-[#DC2626]/10 border-[#DC2626]/30 text-[#DC2626]'
+                : 'bg-[#52796F]/10 border-[#52796F]/30 text-[#52796F]'
             }`}
           >
             <span>{feedback.text}</span>
@@ -164,28 +196,30 @@ export default function Attendance() {
           </div>
         )}
 
+        {/* Attendance KPIs */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-            <p className="text-xs font-medium text-[#6B7280]">Eligible Working Days</p>
-            <p className="mt-2 text-2xl font-bold text-[#2563EB]">{summary.workingDays}</p>
+          <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 shadow-sm">
+            <p className="text-xs font-medium text-[#78716C]">Eligible Working Days</p>
+            <p className="mt-2 text-2xl font-bold text-[#8B4513]">{summary.workingDays}</p>
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-            <p className="text-xs font-medium text-[#6B7280]">Present Days</p>
-            <p className="mt-2 text-2xl font-bold text-[#22C55E]">{summary.presentDays}</p>
+          <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 shadow-sm">
+            <p className="text-xs font-medium text-[#78716C]">Present Days</p>
+            <p className="mt-2 text-2xl font-bold text-[#52796F]">{summary.presentDays}</p>
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-            <p className="text-xs font-medium text-[#6B7280]">Half Days</p>
-            <p className="mt-2 text-2xl font-bold text-[#F59E0B]">{summary.halfDays}</p>
+          <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 shadow-sm">
+            <p className="text-xs font-medium text-[#78716C]">Half Days</p>
+            <p className="mt-2 text-2xl font-bold text-[#D97706]">{summary.halfDays}</p>
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-            <p className="text-xs font-medium text-[#6B7280]">Absent / Leave</p>
-            <p className="mt-2 text-2xl font-bold text-[#111827]">
+          <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 shadow-sm">
+            <p className="text-xs font-medium text-[#78716C]">Absent / Leave</p>
+            <p className="mt-2 text-2xl font-bold text-[#292524]">
               {summary.absentDays + summary.leaveDays}
             </p>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* Filters + View Switch + Mark Attendance */}
+        <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             <input
               type="date"
@@ -195,7 +229,7 @@ export default function Attendance() {
                 setDateFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              className="px-3 py-2 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]"
             />
             {!isArtisan && (
               <select
@@ -205,7 +239,7 @@ export default function Attendance() {
                   setArtisanFilter(e.target.value);
                   setPage(1);
                 }}
-                className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className="px-3 py-2 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]"
               >
                 <option value="">All Artisans</option>
                 {artisans.map((a) => (
@@ -215,101 +249,199 @@ export default function Attendance() {
                 ))}
               </select>
             )}
-            {(dateFilter || artisanFilter) && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setLoading(true);
-                  setDateFilter('');
-                  setArtisanFilter('');
-                  setPage(1);
-                }}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-[#E3D8C8] bg-[#F0E9DC] p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('log')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
+                  viewMode === 'log'
+                    ? 'bg-[#FFFCF5] text-[#8B4513] shadow-sm'
+                    : 'text-[#78716C] hover:text-[#292524]'
+                }`}
               >
-                Clear Filters
+                <List className="w-3.5 h-3.5" />
+                Daily Log
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('calendar')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
+                  viewMode === 'calendar'
+                    ? 'bg-[#FFFCF5] text-[#8B4513] shadow-sm'
+                    : 'text-[#78716C] hover:text-[#292524]'
+                }`}
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                Calendar Matrix
+              </button>
+            </div>
+
+            {!isArtisan && (
+              <Button onClick={openMarkModal} className="w-full sm:w-auto">
+                <Plus className="w-4 h-4" />
+                Mark Daily Attendance
               </Button>
             )}
           </div>
-
-          {!isArtisan && (
-            <Button onClick={openMarkModal} className="w-full sm:w-auto">
-              <Plus className="w-4 h-4" />
-              Mark Daily Attendance
-            </Button>
-          )}
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        {/* Attendance Data */}
+        <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-sm overflow-hidden">
           {loading ? (
             <Loader label="Loading attendance records..." />
           ) : error ? (
-            <div className="p-6 flex items-center gap-2 text-sm text-[#EF4444]">
+            <div className="p-6 flex items-center gap-2 text-sm text-[#DC2626]">
               <AlertCircle className="w-4 h-4" />
               <span>{error}</span>
             </div>
           ) : records.length === 0 ? (
             <div className="p-12 text-center">
-              <CalendarCheck className="w-10 h-10 text-slate-300 mx-auto" />
-              <p className="mt-3 text-sm font-medium text-[#111827]">No attendance records found</p>
+              <CalendarCheck className="w-10 h-10 text-[#D4A373] mx-auto" />
+              <p className="mt-3 text-sm font-semibold text-[#292524]">No attendance records found</p>
+            </div>
+          ) : viewMode === 'calendar' ? (
+            <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {groupedDates.map((bucket) => (
+                <div
+                  key={bucket.date}
+                  className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between border-b border-[#E3D8C8] pb-2">
+                    <span className="text-xs font-bold text-[#8B4513]">
+                      {formatDate(bucket.date)}
+                    </span>
+                    <span className="text-[11px] text-[#78716C]">
+                      {bucket.entries.length} artisan(s)
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {bucket.entries.map((rec) => (
+                      <div
+                        key={rec._id}
+                        className="flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <img
+                            src={getArtisanPhoto(rec.artisan)}
+                            alt={rec.artisan?.name}
+                            onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
+                            className="w-6 h-6 rounded-full object-cover border border-[#D4A373] shrink-0"
+                          />
+                          <span className="font-medium text-[#292524] truncate">
+                            {rec.artisan?.name || 'Artisan'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[11px] text-[#78716C]">
+                            {calcWorkingHours(rec.checkIn, rec.checkOut, rec.status)}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                              STATUS_BADGE[rec.status] || 'bg-[#F0E9DC] text-[#78716C]'
+                            }`}
+                          >
+                            {rec.status}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
           ) : (
             <>
-              <div className="md:hidden divide-y divide-slate-100">
+              <div className="md:hidden divide-y divide-[#E3D8C8]">
                 {records.map((rec) => (
-                  <div key={rec._id} className="p-4 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-[#111827] text-sm">
-                        {!isArtisan ? rec.artisan?.name || '—' : formatDate(rec.date)}
-                      </p>
-                      <p className="text-xs text-[#6B7280] mt-0.5">
-                        {!isArtisan ? `${formatDate(rec.date)} • ` : ''}
-                        {rec.checkIn || '—'} – {rec.checkOut || '—'}
-                      </p>
+                  <div key={rec._id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img
+                          src={getArtisanPhoto(rec.artisan)}
+                          alt={rec.artisan?.name}
+                          onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
+                          className="w-9 h-9 rounded-full object-cover border border-[#D4A373] shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm text-[#292524] truncate">
+                            {rec.artisan?.name || 'Artisan'}
+                          </p>
+                          <p className="text-xs text-[#78716C]">{formatDate(rec.date)}</p>
+                        </div>
+                      </div>
+                      <span
+                        className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                          STATUS_BADGE[rec.status] || 'bg-[#F0E9DC] text-[#78716C]'
+                        }`}
+                      >
+                        {rec.status}
+                      </span>
                     </div>
-                    <span
-                      className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 ${
-                        STATUS_BADGE[rec.status] || 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      {rec.status}
-                    </span>
+                    <div className="flex items-center justify-between text-xs bg-[#F0E9DC]/70 border border-[#E3D8C8] rounded-xl px-3 py-2">
+                      <span className="text-[#78716C]">
+                        Shift: {rec.checkIn || '—'} – {rec.checkOut || '—'}
+                      </span>
+                      <span className="font-bold text-[#292524]">
+                        {calcWorkingHours(rec.checkIn, rec.checkOut, rec.status)}
+                      </span>
+                    </div>
                   </div>
                 ))}
               </div>
 
               <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-                      <th className="px-6 py-3">Date</th>
-                      {!isArtisan && <th className="px-6 py-3">Artisan</th>}
-                      <th className="px-6 py-3">Status</th>
-                      <th className="px-6 py-3">Check-In</th>
-                      <th className="px-6 py-3">Check-Out</th>
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-[#F0E9DC] text-xs font-semibold uppercase tracking-wider text-[#78716C] border-b border-[#E3D8C8]">
+                    <tr>
+                      <th className="px-4 py-3">Date</th>
+                      <th className="px-4 py-3">Artisan</th>
+                      <th className="px-4 py-3">Shift Window</th>
+                      <th className="px-4 py-3">Working Hours</th>
+                      <th className="px-4 py-3">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 text-sm">
+                  <tbody className="divide-y divide-[#E3D8C8]">
                     {records.map((rec) => (
-                      <tr key={rec._id} className="hover:bg-slate-50/60">
-                        <td className="px-6 py-3.5 font-medium text-[#111827]">
+                      <tr key={rec._id} className="hover:bg-[#F0E9DC]/40 transition-colors">
+                        <td className="px-4 py-3 text-xs font-medium text-[#292524]">
                           {formatDate(rec.date)}
                         </td>
-                        {!isArtisan && (
-                          <td className="px-6 py-3.5 text-[#111827]">
-                            {rec.artisan?.name || '—'}
-                          </td>
-                        )}
-                        <td className="px-6 py-3.5">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2.5">
+                            <img
+                              src={getArtisanPhoto(rec.artisan)}
+                              alt={rec.artisan?.name}
+                              onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
+                              className="w-8 h-8 rounded-full object-cover border border-[#D4A373]"
+                            />
+                            <div>
+                              <p className="font-semibold text-[#292524]">
+                                {rec.artisan?.name || 'Artisan'}
+                              </p>
+                              <p className="text-xs text-[#78716C]">
+                                {rec.artisan?.paymentType || 'Cluster Member'}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-[#78716C]">
+                          {rec.checkIn || '—'} – {rec.checkOut || '—'}
+                        </td>
+                        <td className="px-4 py-3 text-xs font-semibold text-[#292524]">
+                          {calcWorkingHours(rec.checkIn, rec.checkOut, rec.status)}
+                        </td>
+                        <td className="px-4 py-3">
                           <span
                             className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                              STATUS_BADGE[rec.status] || 'bg-slate-100 text-slate-700'
+                              STATUS_BADGE[rec.status] || 'bg-[#F0E9DC] text-[#78716C]'
                             }`}
                           >
                             {rec.status}
                           </span>
                         </td>
-                        <td className="px-6 py-3.5 text-[#6B7280]">{rec.checkIn || '—'}</td>
-                        <td className="px-6 py-3.5 text-[#6B7280]">{rec.checkOut || '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -319,11 +451,11 @@ export default function Attendance() {
           )}
 
           {pagination.totalPages > 1 && (
-            <div className="px-6 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-[#6B7280]">
+            <div className="px-4 py-3 border-t border-[#E3D8C8] flex items-center justify-between text-xs text-[#78716C]">
               <span>
-                Page {pagination.page} of {pagination.totalPages} ({pagination.total} total)
+                Page {pagination.page} of {pagination.totalPages}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex gap-2">
                 <Button
                   variant="secondary"
                   size="sm"
@@ -352,85 +484,89 @@ export default function Attendance() {
         </div>
       </div>
 
+      {/* Mark Bulk Daily Attendance Modal */}
       <Modal
         isOpen={markOpen}
         onClose={() => setMarkOpen(false)}
-        title="Mark Daily Attendance"
-        subtitle="Unique per artisan and date. Existing entries for the selected date will be updated."
+        title="Mark Daily Cluster Attendance"
         size="lg"
       >
         <form onSubmit={handleSaveAttendance} className="space-y-4">
           {markError && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#EF4444]">
+            <div className="px-3 py-2 rounded-xl bg-[#DC2626]/10 border border-[#DC2626]/30 text-xs text-[#DC2626]">
               {markError}
             </div>
           )}
 
           <div>
-            <label className="block text-sm font-medium text-[#111827]">Attendance Date *</label>
+            <label className="block text-xs font-medium text-[#78716C] mb-1">
+              Attendance Date
+            </label>
             <input
               type="date"
               required
               value={markDate}
               onChange={(e) => setMarkDate(e.target.value)}
-              className="mt-1 px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              className="px-3 py-2 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524]"
             />
           </div>
 
-          <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+          <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
             {bulkRows.map((row, idx) => (
               <div
                 key={row.artisan}
-                className="grid grid-cols-12 gap-2 items-center p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-sm"
+                className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-3 rounded-xl bg-[#F0E9DC]/60 border border-[#E3D8C8]"
               >
-                <div className="col-span-12 sm:col-span-4 font-medium text-[#111827]">
+                <div className="sm:col-span-5 text-xs font-semibold text-[#292524] truncate">
                   {row.name}
                 </div>
-                <div className="col-span-6 sm:col-span-4">
-                  <select
-                    value={row.status}
-                    onChange={(e) =>
-                      setBulkRows((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, status: e.target.value } : r))
-                      )
-                    }
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                  >
-                    <option value="Present">Present</option>
-                    <option value="Half-day">Half-day</option>
-                    <option value="Absent">Absent</option>
-                    <option value="Leave">Leave</option>
-                  </select>
-                </div>
-                <div className="col-span-3 sm:col-span-2">
-                  <input
-                    type="time"
-                    value={row.checkIn}
-                    onChange={(e) =>
-                      setBulkRows((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, checkIn: e.target.value } : r))
-                      )
-                    }
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                  />
-                </div>
-                <div className="col-span-3 sm:col-span-2">
-                  <input
-                    type="time"
-                    value={row.checkOut}
-                    onChange={(e) =>
-                      setBulkRows((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, checkOut: e.target.value } : r))
-                      )
-                    }
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                  />
+                <div className="grid grid-cols-3 sm:contents gap-2">
+                  <div className="sm:col-span-3">
+                    <select
+                      value={row.status}
+                      onChange={(e) =>
+                        setBulkRows((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, status: e.target.value } : r))
+                        )
+                      }
+                      className={inputClass}
+                    >
+                      <option value="Present">Present</option>
+                      <option value="Half-day">Half-day</option>
+                      <option value="Absent">Absent</option>
+                      <option value="Leave">Leave</option>
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <input
+                      type="time"
+                      value={row.checkIn}
+                      onChange={(e) =>
+                        setBulkRows((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, checkIn: e.target.value } : r))
+                        )
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <input
+                      type="time"
+                      value={row.checkOut}
+                      onChange={(e) =>
+                        setBulkRows((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, checkOut: e.target.value } : r))
+                        )
+                      }
+                      className={inputClass}
+                    />
+                  </div>
                 </div>
               </div>
             ))}
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setMarkOpen(false)}>
               Cancel
             </Button>

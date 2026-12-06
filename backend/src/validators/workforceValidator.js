@@ -69,8 +69,11 @@ export function validateQualityInput(body = {}) {
 export function validateArtisanInput(body = {}) {
   const errors = [];
   const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const artisanCode = typeof body.artisanCode === 'string' ? body.artisanCode.trim() : '';
   const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
   const address = typeof body.address === 'string' ? body.address.trim() : '';
+  const location = typeof body.location === 'string' ? body.location.trim() : '';
+  const photo = typeof body.photo === 'string' ? body.photo.trim() : '';
   const paymentType =
     typeof body.paymentType === 'string' && body.paymentType.trim()
       ? body.paymentType.trim()
@@ -110,7 +113,20 @@ export function validateArtisanInput(body = {}) {
   return {
     isValid: errors.length === 0,
     errors,
-    data: { name, phone, skills, address, joiningDate, paymentType, dailyWage, isActive, user },
+    data: {
+      name,
+      artisanCode,
+      phone,
+      skills,
+      address,
+      location,
+      photo,
+      joiningDate,
+      paymentType,
+      dailyWage,
+      isActive,
+      user,
+    },
   };
 }
 

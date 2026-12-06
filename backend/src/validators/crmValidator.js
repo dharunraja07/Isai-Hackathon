@@ -1,5 +1,5 @@
 import { CUSTOMER_TYPES } from '../models/Customer.js';
-import { ORDER_STATUSES, PAYMENT_STATUSES } from '../models/Order.js';
+import { ORDER_PRIORITIES, ORDER_STATUSES, PAYMENT_STATUSES } from '../models/Order.js';
 import { isValidObjectId } from '../utils/apiHelpers.js';
 
 export function validateCustomerInput(body = {}) {
@@ -36,11 +36,19 @@ export function validateCustomerInput(body = {}) {
 export function validateProductInput(body = {}) {
   const errors = [];
   const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const sku = typeof body.sku === 'string' ? body.sku.trim() : '';
   const category = typeof body.category === 'string' ? body.category.trim() : '';
   const description = typeof body.description === 'string' ? body.description.trim() : '';
   const unit = typeof body.unit === 'string' && body.unit.trim() ? body.unit.trim() : 'piece';
   const image = typeof body.image === 'string' ? body.image.trim() : '';
+  const gallery = Array.isArray(body.gallery)
+    ? body.gallery.map((g) => String(g).trim()).filter(Boolean)
+    : [];
   const sellingPrice = Number(body.sellingPrice);
+  const estimatedProductionHours =
+    body.estimatedProductionHours !== undefined && body.estimatedProductionHours !== ''
+      ? Number(body.estimatedProductionHours)
+      : 4;
   const isActive = body.isActive !== undefined ? Boolean(body.isActive) : true;
 
   if (name.length < 2) {
@@ -74,7 +82,21 @@ export function validateProductInput(body = {}) {
   return {
     isValid: errors.length === 0,
     errors,
-    data: { name, category, description, sellingPrice, unit, image, isActive, materialRecipe },
+    data: {
+      name,
+      sku,
+      category,
+      description,
+      sellingPrice,
+      unit,
+      image,
+      gallery,
+      estimatedProductionHours: Number.isFinite(estimatedProductionHours)
+        ? estimatedProductionHours
+        : 4,
+      isActive,
+      materialRecipe,
+    },
   };
 }
 
@@ -91,6 +113,8 @@ export function validateOrderInput(body = {}, { isUpdate = false } = {}) {
       : 'Unpaid';
   const status =
     typeof body.status === 'string' && body.status.trim() ? body.status.trim() : 'Pending';
+  const priority =
+    typeof body.priority === 'string' && body.priority.trim() ? body.priority.trim() : 'Normal';
 
   if (!isUpdate || body.customer !== undefined) {
     if (!isValidObjectId(customer)) {
@@ -132,6 +156,9 @@ export function validateOrderInput(body = {}, { isUpdate = false } = {}) {
   if (body.status !== undefined && !ORDER_STATUSES.includes(status)) {
     errors.push(`Order status must be one of: ${ORDER_STATUSES.join(', ')}.`);
   }
+  if (body.priority !== undefined && !ORDER_PRIORITIES.includes(priority)) {
+    errors.push(`Priority must be one of: ${ORDER_PRIORITIES.join(', ')}.`);
+  }
 
   return {
     isValid: errors.length === 0,
@@ -144,6 +171,7 @@ export function validateOrderInput(body = {}, { isUpdate = false } = {}) {
       notes,
       paymentStatus,
       status,
+      priority,
     },
   };
 }

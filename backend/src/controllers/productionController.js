@@ -108,7 +108,7 @@ export async function getProductions(req, res, next) {
           select: 'orderNumber status expectedDeliveryDate customer',
           populate: { path: 'customer', select: 'name' },
         })
-        .populate('product', 'name category unit')
+        .populate('product', 'name category unit image sku')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit),
@@ -286,7 +286,7 @@ export async function getProductionById(req, res, next) {
         select: 'orderNumber status expectedDeliveryDate customer',
         populate: { path: 'customer', select: 'name phone' },
       })
-      .populate('product', 'name category unit sellingPrice')
+      .populate('product', 'name category unit sellingPrice image sku')
       .populate('history.updatedBy', 'name role');
 
     if (!production) {

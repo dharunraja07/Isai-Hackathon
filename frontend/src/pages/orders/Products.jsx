@@ -1,4 +1,15 @@
-import { AlertCircle, ImagePlus, Package, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  AlertCircle,
+  Clock,
+  Eye,
+  ImagePlus,
+  LayoutGrid,
+  List,
+  Package,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import Button from '../../components/common/Button';
 import Loader from '../../components/common/Loader';
@@ -7,13 +18,16 @@ import SearchBar from '../../components/common/SearchBar';
 import MainLayout from '../../components/layout/MainLayout';
 import api from '../../services/api';
 import { formatCurrency } from '../../utils/formatters';
+import { getProductImage, handleImageError } from '../../utils/productImages';
 
 const EMPTY_PRODUCT = {
   name: '',
+  sku: '',
   category: '',
   description: '',
   sellingPrice: '',
   unit: 'piece',
+  estimatedProductionHours: '4',
   image: '',
   isActive: true,
   materialRecipe: [],
@@ -27,6 +41,7 @@ export default function Products() {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [activeFilter, setActiveFilter] = useState('');
+  const [viewMode, setViewMode] = useState('grid');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -39,6 +54,9 @@ export default function Products() {
   const [uploading, setUploading] = useState(false);
   const [formError, setFormError] = useState('');
 
+  const [detailProduct, setDetailProduct] = useState(null);
+  const [activeGalleryIdx, setActiveGalleryIdx] = useState(0);
+
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -50,7 +68,7 @@ export default function Products() {
       .get('/products', {
         params: {
           page,
-          limit: 10,
+          limit: 12,
           search: search.trim() || undefined,
           category: category || undefined,
           isActive: activeFilter || undefined,
@@ -105,10 +123,12 @@ export default function Products() {
     setEditingProduct(product);
     setFormData({
       name: product.name || '',
+      sku: product.sku || '',
       category: product.category || '',
       description: product.description || '',
       sellingPrice: String(product.sellingPrice ?? ''),
       unit: product.unit || 'piece',
+      estimatedProductionHours: String(product.estimatedProductionHours ?? 4),
       image: product.image || '',
       isActive: product.isActive ?? true,
       materialRecipe: (product.materialRecipe || []).map((r) => ({
@@ -118,6 +138,11 @@ export default function Products() {
     });
     setFormError('');
     setFormOpen(true);
+  }
+
+  function openDetailModal(product) {
+    setDetailProduct(product);
+    setActiveGalleryIdx(0);
   }
 
   async function handleImageUpload(e) {
@@ -149,6 +174,7 @@ export default function Products() {
       const payload = {
         ...formData,
         sellingPrice: Number(formData.sellingPrice),
+        estimatedProductionHours: Number(formData.estimatedProductionHours) || 4,
         materialRecipe: (formData.materialRecipe || [])
           .filter((r) => r.material && Number(r.quantityPerUnit) > 0)
           .map((r) => ({
@@ -158,10 +184,10 @@ export default function Products() {
       };
       if (editingProduct) {
         await api.put(`/products/${editingProduct._id}`, payload);
-        setFeedback({ type: 'success', text: 'Product updated successfully.' });
+        setFeedback({ type: 'success', text: 'Kottravai product updated successfully.' });
       } else {
         await api.post('/products', payload);
-        setFeedback({ type: 'success', text: 'Product created successfully.' });
+        setFeedback({ type: 'success', text: 'Kottravai product added to catalogue.' });
       }
       setFormOpen(false);
       fetchProducts();
@@ -194,15 +220,22 @@ export default function Products() {
     }
   }
 
+  const inputClass =
+    'w-full px-3 py-2 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]';
+
+  const detailImages = detailProduct
+    ? (detailProduct.gallery?.length ? detailProduct.gallery : [getProductImage(detailProduct)])
+    : [];
+
   return (
     <MainLayout title="Products">
       <div className="space-y-5">
         {feedback.text && (
           <div
-            className={`px-4 py-3 rounded-xl border text-sm flex items-center justify-between ${
+            className={`px-4 py-3 rounded-2xl border text-sm flex items-center justify-between ${
               feedback.type === 'error'
-                ? 'bg-red-50 border-red-200 text-[#EF4444]'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                ? 'bg-[#DC2626]/10 border-[#DC2626]/30 text-[#DC2626]'
+                : 'bg-[#52796F]/10 border-[#52796F]/30 text-[#52796F]'
             }`}
           >
             <span>{feedback.text}</span>
@@ -216,7 +249,8 @@ export default function Products() {
           </div>
         )}
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        {/* Toolbar */}
+        <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
             <SearchBar
               value={search}
@@ -224,16 +258,17 @@ export default function Products() {
                 setSearch(val);
                 setPage(1);
               }}
-              placeholder="Search products by name or category..."
+              placeholder="Search Kottravai products, SKU or craft..."
               className="sm:w-72"
             />
+
             <select
               value={category}
               onChange={(e) => {
                 setCategory(e.target.value);
                 setPage(1);
               }}
-              className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              className="px-3 py-2 rounded-xl border border-[#E3D8C8] bg-[#FFFCF5] text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]"
             >
               <option value="">All Categories</option>
               {categories.map((cat) => (
@@ -242,332 +277,579 @@ export default function Products() {
                 </option>
               ))}
             </select>
+
             <select
               value={activeFilter}
               onChange={(e) => {
                 setActiveFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              className="px-3 py-2 rounded-xl border border-[#E3D8C8] bg-[#FFFCF5] text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]"
             >
               <option value="">All Status</option>
-              <option value="true">Active Only</option>
-              <option value="false">Inactive Only</option>
+              <option value="true">Active</option>
+              <option value="false">Inactive</option>
             </select>
           </div>
 
-          <Button onClick={openCreateModal} className="w-full lg:w-auto">
-            <Plus className="w-4 h-4" />
-            Add Product
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-[#E3D8C8] bg-[#F0E9DC] p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
+                  viewMode === 'grid'
+                    ? 'bg-[#FFFCF5] text-[#8B4513] shadow-sm'
+                    : 'text-[#78716C] hover:text-[#292524]'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                Grid
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
+                  viewMode === 'table'
+                    ? 'bg-[#FFFCF5] text-[#8B4513] shadow-sm'
+                    : 'text-[#78716C] hover:text-[#292524]'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                Table
+              </button>
+            </div>
+
+            <Button onClick={openCreateModal} className="w-full sm:w-auto">
+              <Plus className="w-4 h-4" />
+              Add Product
+            </Button>
+          </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-          {loading ? (
-            <Loader label="Loading products..." />
-          ) : error ? (
-            <div className="p-6 flex items-center gap-2 text-sm text-[#EF4444]">
-              <AlertCircle className="w-4 h-4" />
-              <span>{error}</span>
-            </div>
-          ) : products.length === 0 ? (
-            <div className="p-12 text-center">
-              <Package className="w-10 h-10 text-slate-300 mx-auto" />
-              <p className="mt-3 text-sm font-medium text-[#111827]">No products found</p>
-              <p className="mt-1 text-xs text-[#6B7280]">
-                Add artisan products with selling prices and units to create orders.
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="md:hidden divide-y divide-slate-100">
-                {products.map((product) => (
-                  <div key={product._id} className="p-4 space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        {product.image ? (
-                          <img
-                            src={product.image}
-                            alt={product.name}
-                            className="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0"
-                          />
-                        ) : (
-                          <div className="w-11 h-11 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
-                            <Package className="w-5 h-5" />
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <p className="font-semibold text-[#111827] truncate">{product.name}</p>
-                          <p className="text-xs text-[#6B7280]">{product.category}</p>
-                        </div>
-                      </div>
-                      <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 ${
-                          product.isActive
-                            ? 'bg-emerald-50 text-[#22C55E]'
-                            : 'bg-slate-100 text-slate-500'
-                        }`}
-                      >
-                        {product.isActive ? 'Active' : 'Inactive'}
-                      </span>
-                    </div>
+        {/* Product Listing */}
+        {loading ? (
+          <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-6 shadow-sm">
+            <Loader label="Loading Kottravai product catalogue..." />
+          </div>
+        ) : error ? (
+          <div className="bg-[#FFFCF5] border border-[#DC2626]/30 rounded-2xl p-6 flex items-center gap-2 text-sm text-[#DC2626]">
+            <AlertCircle className="w-4 h-4" />
+            <span>{error}</span>
+          </div>
+        ) : products.length === 0 ? (
+          <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-12 text-center shadow-sm">
+            <Package className="w-10 h-10 text-[#D4A373] mx-auto" />
+            <p className="mt-3 text-sm font-semibold text-[#292524]">No products found</p>
+            <p className="mt-1 text-xs text-[#78716C]">
+              Add a Kottravai craft item or adjust your category filter.
+            </p>
+          </div>
+        ) : viewMode === 'grid' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+            {products.map((product) => (
+              <div
+                key={product._id}
+                className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl overflow-hidden shadow-sm hover:border-[#D4A373] transition-all flex flex-col"
+              >
+                <div
+                  onClick={() => openDetailModal(product)}
+                  className="relative aspect-[4/3] bg-[#F0E9DC] cursor-pointer overflow-hidden group"
+                >
+                  <img
+                    src={getProductImage(product)}
+                    alt={product.name}
+                    onError={handleImageError()}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                  <span
+                    className={`absolute top-3 right-3 px-2.5 py-0.5 rounded-full text-[11px] font-semibold backdrop-blur-sm ${
+                      product.isActive
+                        ? 'bg-[#52796F] text-white'
+                        : 'bg-[#292524]/75 text-[#FFFCF5]'
+                    }`}
+                  >
+                    {product.isActive ? 'Active' : 'Inactive'}
+                  </span>
+                  {product.sku && (
+                    <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-[#FFFCF5]/95 text-[#292524] border border-[#E3D8C8]">
+                      {product.sku}
+                    </span>
+                  )}
+                </div>
 
-                    <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2.5 text-xs">
+                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8B4513]">
+                      {product.category}
+                    </p>
+                    <h3
+                      onClick={() => openDetailModal(product)}
+                      className="mt-0.5 text-sm font-bold text-[#292524] line-clamp-2 cursor-pointer hover:text-[#8B4513]"
+                    >
+                      {product.name}
+                    </h3>
+                    <p className="mt-1 text-xs text-[#78716C] line-clamp-2">
+                      {product.description}
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between pt-2 border-t border-[#E3D8C8]">
                       <div>
-                        <p className="text-[#6B7280]">Selling Price</p>
-                        <p className="font-semibold text-[#111827]">
-                          {formatCurrency(product.sellingPrice)} / {product.unit}
+                        <p className="text-base font-bold text-[#292524]">
+                          {formatCurrency(product.sellingPrice)}
+                        </p>
+                        <p className="text-[11px] text-[#78716C]">per {product.unit}</p>
+                      </div>
+                      <div className="text-right">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            (product.finishedStock || 0) > 10
+                              ? 'bg-[#52796F]/15 text-[#52796F]'
+                              : 'bg-[#D97706]/15 text-[#D97706]'
+                          }`}
+                        >
+                          Stock: {product.finishedStock ?? 0}
+                        </span>
+                        <p className="mt-0.5 text-[11px] text-[#78716C] flex items-center justify-end gap-1">
+                          <Clock className="w-3 h-3" />
+                          {product.estimatedProductionHours || 4}h craft
                         </p>
                       </div>
-                      <div>
-                        <p className="text-[#6B7280]">Recipe Items</p>
-                        <p className="font-semibold text-[#111827]">
-                          {product.materialRecipe?.length || 0} material(s)
-                        </p>
-                      </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       <Button
                         size="sm"
                         variant="secondary"
                         className="flex-1"
-                        onClick={() => openEditModal(product)}
+                        onClick={() => openDetailModal(product)}
                       >
-                        <Pencil className="w-3.5 h-3.5" />
-                        Edit
+                        <Eye className="w-3.5 h-3.5" />
+                        Details
                       </Button>
                       <button
                         type="button"
-                        onClick={() => setDeleteTarget(product)}
-                        className="p-2 rounded-lg border border-slate-200 text-[#EF4444] hover:bg-red-50 cursor-pointer"
-                        aria-label="Delete or deactivate product"
+                        onClick={() => openEditModal(product)}
+                        className="p-2 rounded-xl border border-[#E3D8C8] text-[#78716C] hover:text-[#8B4513] hover:bg-[#F0E9DC] cursor-pointer"
+                        aria-label="Edit product"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(product)}
+                        className="p-2 rounded-xl border border-[#E3D8C8] text-[#78716C] hover:text-[#DC2626] hover:bg-[#DC2626]/10 cursor-pointer"
+                        aria-label="Delete product"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
-                ))}
+                </div>
               </div>
-
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-                      <th className="px-6 py-3">Product</th>
-                      <th className="px-6 py-3">Category</th>
-                      <th className="px-6 py-3">Selling Price</th>
-                      <th className="px-6 py-3">Unit</th>
-                      <th className="px-6 py-3">Status</th>
-                      <th className="px-6 py-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-sm">
-                    {products.map((product) => (
-                      <tr key={product._id} className="hover:bg-slate-50/60">
-                        <td className="px-6 py-3.5">
-                          <div className="flex items-center gap-3">
-                            {product.image ? (
-                              <img
-                                src={product.image}
-                                alt={product.name}
-                                className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
-                              />
-                            ) : (
-                              <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
-                                <Package className="w-5 h-5" />
-                              </div>
-                            )}
-                            <div>
-                              <p className="font-medium text-[#111827]">{product.name}</p>
-                              {product.description && (
-                                <p className="text-xs text-[#6B7280] max-w-xs truncate">
-                                  {product.description}
-                                </p>
-                              )}
-                            </div>
+            ))}
+          </div>
+        ) : (
+          <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-[#F0E9DC] text-xs font-semibold uppercase tracking-wider text-[#78716C] border-b border-[#E3D8C8]">
+                  <tr>
+                    <th className="px-4 py-3">Product</th>
+                    <th className="px-4 py-3">SKU</th>
+                    <th className="px-4 py-3">Category</th>
+                    <th className="px-4 py-3">Price</th>
+                    <th className="px-4 py-3">Stock</th>
+                    <th className="px-4 py-3">Craft Time</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E3D8C8]">
+                  {products.map((product) => (
+                    <tr key={product._id} className="hover:bg-[#F0E9DC]/40 transition-colors">
+                      <td className="px-4 py-3">
+                        <div
+                          onClick={() => openDetailModal(product)}
+                          className="flex items-center gap-3 cursor-pointer"
+                        >
+                          <img
+                            src={getProductImage(product)}
+                            alt={product.name}
+                            onError={handleImageError()}
+                            className="w-11 h-11 rounded-xl object-cover border border-[#E3D8C8] shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#292524] truncate max-w-xs hover:text-[#8B4513]">
+                              {product.name}
+                            </p>
+                            <p className="text-xs text-[#78716C] truncate max-w-xs">
+                              {product.materialRecipe?.length || 0} material input(s)
+                            </p>
                           </div>
-                        </td>
-                        <td className="px-6 py-3.5 text-[#6B7280]">{product.category}</td>
-                        <td className="px-6 py-3.5 font-semibold text-[#111827]">
-                          {formatCurrency(product.sellingPrice)}
-                        </td>
-                        <td className="px-6 py-3.5 text-[#6B7280]">{product.unit}</td>
-                        <td className="px-6 py-3.5">
-                          <span
-                            className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                              product.isActive
-                                ? 'bg-emerald-50 text-[#22C55E]'
-                                : 'bg-slate-100 text-slate-500'
-                            }`}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs font-mono text-[#78716C]">
+                        {product.sku || '—'}
+                      </td>
+                      <td className="px-4 py-3 text-[#292524]">{product.category}</td>
+                      <td className="px-4 py-3 font-semibold text-[#292524]">
+                        {formatCurrency(product.sellingPrice)}
+                        <span className="text-xs font-normal text-[#78716C]"> / {product.unit}</span>
+                      </td>
+                      <td className="px-4 py-3 text-[#292524]">{product.finishedStock ?? 0}</td>
+                      <td className="px-4 py-3 text-[#78716C]">
+                        {product.estimatedProductionHours || 4} hrs
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                            product.isActive
+                              ? 'bg-[#52796F]/15 text-[#52796F]'
+                              : 'bg-[#E3D8C8] text-[#78716C]'
+                          }`}
+                        >
+                          {product.isActive ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openDetailModal(product)}
+                            className="p-1.5 rounded-lg text-[#78716C] hover:text-[#8B4513] hover:bg-[#F0E9DC] cursor-pointer"
+                            title="View Details"
                           >
-                            {product.isActive ? 'Active' : 'Inactive'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-3.5 text-right">
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(product)}
-                              className="p-1.5 rounded-lg text-[#6B7280] hover:bg-slate-100 hover:text-[#111827] cursor-pointer"
-                              title="Edit product"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(product)}
-                              className="p-1.5 rounded-lg text-[#6B7280] hover:bg-red-50 hover:text-[#EF4444] cursor-pointer"
-                              title="Delete or deactivate product"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(product)}
+                            className="p-1.5 rounded-lg text-[#78716C] hover:text-[#8B4513] hover:bg-[#F0E9DC] cursor-pointer"
+                            title="Edit"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(product)}
+                            className="p-1.5 rounded-lg text-[#78716C] hover:text-[#DC2626] hover:bg-[#DC2626]/10 cursor-pointer"
+                            title="Delete"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
-          {pagination.totalPages > 1 && (
-            <div className="px-6 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-[#6B7280]">
-              <span>
-                Page {pagination.page} of {pagination.totalPages} ({pagination.total} total)
-              </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => p - 1)}
-                >
-                  Previous
+        {/* Pagination */}
+        {pagination.totalPages > 1 && (
+          <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl px-4 py-3 flex items-center justify-between text-xs text-[#78716C]">
+            <span>
+              Page {pagination.page} of {pagination.totalPages} ({pagination.total} products)
+            </span>
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={page <= 1}
+                onClick={() => {
+                  setLoading(true);
+                  setPage((p) => p - 1);
+                }}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={page >= pagination.totalPages}
+                onClick={() => {
+                  setLoading(true);
+                  setPage((p) => p + 1);
+                }}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Product Details Modal (Gallery + BOM + Craft Details) */}
+      <Modal
+        isOpen={Boolean(detailProduct)}
+        onClose={() => setDetailProduct(null)}
+        title={detailProduct?.name || 'Product Details'}
+        size="lg"
+      >
+        {detailProduct && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="space-y-3">
+              <div className="aspect-square rounded-2xl overflow-hidden border border-[#E3D8C8] bg-[#F0E9DC]">
+                <img
+                  src={detailImages[activeGalleryIdx] || getProductImage(detailProduct)}
+                  alt={detailProduct.name}
+                  onError={handleImageError()}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              {detailImages.length > 1 && (
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {detailImages.map((imgUrl, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setActiveGalleryIdx(idx)}
+                      className={`w-14 h-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer ${
+                        idx === activeGalleryIdx ? 'border-[#8B4513]' : 'border-[#E3D8C8]'
+                      }`}
+                    >
+                      <img
+                        src={imgUrl}
+                        alt={`${detailProduct.name} view ${idx + 1}`}
+                        onError={handleImageError()}
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F0E9DC] text-[#8B4513]">
+                    {detailProduct.category}
+                  </span>
+                  {detailProduct.sku && (
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-mono bg-[#F0E9DC] text-[#78716C]">
+                      {detailProduct.sku}
+                    </span>
+                  )}
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                      detailProduct.isActive
+                        ? 'bg-[#52796F]/15 text-[#52796F]'
+                        : 'bg-[#E3D8C8] text-[#78716C]'
+                    }`}
+                  >
+                    {detailProduct.isActive ? 'Active Catalogue' : 'Inactive'}
+                  </span>
+                </div>
+                <p className="mt-3 text-2xl font-bold text-[#292524]">
+                  {formatCurrency(detailProduct.sellingPrice)}
+                  <span className="text-xs font-normal text-[#78716C]"> / {detailProduct.unit}</span>
+                </p>
+                <p className="mt-2 text-sm text-[#78716C] leading-relaxed">
+                  {detailProduct.description || 'Handcrafted by Kottravai rural women artisans.'}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 bg-[#F0E9DC]/70 border border-[#E3D8C8] rounded-2xl p-3.5 text-xs">
+                <div>
+                  <p className="text-[#78716C]">Finished Stock</p>
+                  <p className="mt-0.5 text-sm font-bold text-[#292524]">
+                    {detailProduct.finishedStock ?? 0} {detailProduct.unit}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[#78716C]">Estimated Craft Time</p>
+                  <p className="mt-0.5 text-sm font-bold text-[#292524]">
+                    {detailProduct.estimatedProductionHours || 4} hours / {detailProduct.unit}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-[#78716C] mb-2">
+                  Required Raw Materials (Per {detailProduct.unit})
+                </h4>
+                {detailProduct.materialRecipe?.length ? (
+                  <div className="space-y-2">
+                    {detailProduct.materialRecipe.map((entry, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#FFFCF5] border border-[#E3D8C8] text-xs"
+                      >
+                        <span className="font-medium text-[#292524]">
+                          {entry.material?.name || 'Raw Material'}
+                        </span>
+                        <span className="font-semibold text-[#8B4513]">
+                          {entry.quantityPerUnit} {entry.material?.unit || 'units'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#78716C]">No Bill of Materials linked yet.</p>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="secondary" onClick={() => setDetailProduct(null)}>
+                  Close
                 </Button>
                 <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={page >= pagination.totalPages}
-                  onClick={() => setPage((p) => p + 1)}
+                  onClick={() => {
+                    const target = detailProduct;
+                    setDetailProduct(null);
+                    openEditModal(target);
+                  }}
                 >
-                  Next
+                  <Pencil className="w-3.5 h-3.5" />
+                  Edit Product
                 </Button>
               </div>
             </div>
-          )}
-        </div>
-      </div>
+          </div>
+        )}
+      </Modal>
 
+      {/* Add / Edit Product Modal */}
       <Modal
         isOpen={formOpen}
         onClose={() => setFormOpen(false)}
-        title={editingProduct ? 'Edit Product' : 'Add Product'}
+        title={editingProduct ? 'Edit Kottravai Product' : 'Add Kottravai Product'}
+        size="lg"
       >
         <form onSubmit={handleSave} className="space-y-4">
           {formError && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#EF4444]">
+            <div className="px-3 py-2 rounded-xl bg-[#DC2626]/10 border border-[#DC2626]/30 text-xs text-[#DC2626]">
               {formError}
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-[#111827]">Product Name *</label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-[#78716C] mb-1">Product Name</label>
               <input
                 type="text"
                 required
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                placeholder="Handmade Cotton Bag"
+                placeholder="Handcrafted Coconut Shell Coffee Mug Set"
+                className={inputClass}
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[#111827]">Category *</label>
+              <label className="block text-xs font-medium text-[#78716C] mb-1">SKU</label>
+              <input
+                type="text"
+                value={formData.sku}
+                onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
+                placeholder="KTV-021"
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#78716C] mb-1">Category</label>
               <input
                 type="text"
                 required
                 value={formData.category}
                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                placeholder="Eco Bags"
+                placeholder="Coconut Shell Products"
+                className={inputClass}
               />
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-[#111827]">
-                Selling Price (₹) *
+              <label className="block text-xs font-medium text-[#78716C] mb-1">
+                Selling Price (INR)
               </label>
               <input
                 type="number"
+                required
                 min="0"
                 step="0.01"
-                required
                 value={formData.sellingPrice}
                 onChange={(e) => setFormData({ ...formData, sellingPrice: e.target.value })}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                placeholder="250"
+                placeholder="899"
+                className={inputClass}
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[#111827]">Unit *</label>
+              <label className="block text-xs font-medium text-[#78716C] mb-1">Unit</label>
               <input
                 type="text"
                 required
                 value={formData.unit}
                 onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                placeholder="bag / piece / kg"
+                placeholder="piece / set / box"
+                className={inputClass}
               />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#78716C] mb-1">
+                Est. Craft Time (Hours)
+              </label>
+              <input
+                type="number"
+                min="0.5"
+                step="0.5"
+                value={formData.estimatedProductionHours}
+                onChange={(e) =>
+                  setFormData({ ...formData, estimatedProductionHours: e.target.value })
+                }
+                className={inputClass}
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-[#78716C] mb-1">Product Image</label>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E3D8C8] bg-[#F0E9DC] text-xs font-medium text-[#292524] hover:border-[#D4A373] cursor-pointer">
+                  <ImagePlus className="w-4 h-4 text-[#8B4513]" />
+                  {uploading ? 'Uploading...' : 'Upload Image'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageUpload}
+                    className="hidden"
+                    disabled={uploading}
+                  />
+                </label>
+                <input
+                  type="text"
+                  value={formData.image}
+                  onChange={(e) => setFormData({ ...formData, image: e.target.value })}
+                  placeholder="/assets/products/ktv-001.webp"
+                  className="flex-1 min-w-44 px-3 py-2 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]"
+                />
+              </div>
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-[#111827]">Description</label>
+            <label className="block text-xs font-medium text-[#78716C] mb-1">Description</label>
             <textarea
               rows={2}
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-              placeholder="Hand-stitched organic cotton tote bag..."
+              placeholder="Traditional craft dimensions, natural finish, and care details..."
+              className={inputClass}
             />
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-[#111827]">Product Image URL</label>
-            <div className="mt-1 flex gap-2">
-              <input
-                type="url"
-                value={formData.image}
-                onChange={(e) => setFormData({ ...formData, image: e.target.value })}
-                className="flex-1 px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                placeholder="https://..."
-              />
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-medium text-[#111827] hover:bg-slate-50 cursor-pointer">
-                <ImagePlus className="w-4 h-4 text-[#2563EB]" />
-                {uploading ? 'Uploading...' : 'Upload'}
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleImageUpload}
-                  disabled={uploading}
-                />
-              </label>
-            </div>
-          </div>
-
-          <div className="space-y-2 pt-1">
+          <div className="border-t border-[#E3D8C8] pt-3 space-y-2">
             <div className="flex items-center justify-between">
-              <label className="block text-sm font-medium text-[#111827]">
-                Material Recipe (Per {formData.unit || 'unit'})
-              </label>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#78716C]">
+                Bill of Materials (Per Unit)
+              </p>
               <Button
                 type="button"
                 variant="secondary"
@@ -587,14 +869,14 @@ export default function Products() {
               </Button>
             </div>
             {(formData.materialRecipe || []).length === 0 ? (
-              <p className="text-xs text-[#6B7280]">
+              <p className="text-xs text-[#78716C]">
                 Optional: link raw materials required to produce 1 {formData.unit || 'unit'}.
               </p>
             ) : (
               <div className="space-y-2">
                 {formData.materialRecipe.map((entry, idx) => (
                   <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                    <div className="col-span-7">
+                    <div className="col-span-12 sm:col-span-7">
                       <select
                         required
                         value={entry.material}
@@ -606,7 +888,7 @@ export default function Products() {
                             ),
                           }))
                         }
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                        className={inputClass}
                       >
                         <option value="">Select raw material...</option>
                         {materials.map((m) => (
@@ -616,7 +898,7 @@ export default function Products() {
                         ))}
                       </select>
                     </div>
-                    <div className="col-span-4">
+                    <div className="col-span-10 sm:col-span-4">
                       <input
                         type="number"
                         min="0.001"
@@ -632,10 +914,10 @@ export default function Products() {
                             ),
                           }))
                         }
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                        className={inputClass}
                       />
                     </div>
-                    <div className="col-span-1 text-right">
+                    <div className="col-span-2 sm:col-span-1 text-right">
                       <button
                         type="button"
                         onClick={() =>
@@ -644,7 +926,7 @@ export default function Products() {
                             materialRecipe: prev.materialRecipe.filter((_, i) => i !== idx),
                           }))
                         }
-                        className="p-1.5 rounded-lg text-[#6B7280] hover:bg-red-50 hover:text-[#EF4444] cursor-pointer"
+                        className="p-1.5 rounded-lg text-[#78716C] hover:bg-[#DC2626]/10 hover:text-[#DC2626] cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -655,14 +937,14 @@ export default function Products() {
             )}
           </div>
 
-          <label className="inline-flex items-center gap-2 text-sm text-[#111827] cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-sm text-[#292524] cursor-pointer">
             <input
               type="checkbox"
               checked={formData.isActive}
               onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
-              className="rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB]"
+              className="rounded border-[#E3D8C8] text-[#8B4513] focus:ring-[#8B4513]"
             />
-            Product is active for new orders
+            Product is active for new customer orders
           </label>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -682,9 +964,9 @@ export default function Products() {
         title="Delete or Deactivate Product"
         size="sm"
       >
-        <p className="text-sm text-[#6B7280]">
+        <p className="text-sm text-[#78716C]">
           Are you sure you want to remove{' '}
-          <span className="font-semibold text-[#111827]">{deleteTarget?.name}</span>? If this
+          <span className="font-semibold text-[#292524]">{deleteTarget?.name}</span>? If this
           product is already referenced in orders, it will be deactivated instead of deleted.
         </p>
         <div className="mt-5 flex justify-end gap-2">

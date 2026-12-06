@@ -63,7 +63,7 @@ export default function Reports() {
 
   function exportInventoryCsv() {
     downloadCsv(
-      'artisan-erp-inventory-report.csv',
+      'kottravai-erp-inventory-report.csv',
       ['Material', 'Category', 'Available Stock', 'Minimum Stock', 'Unit', 'Unit Cost', 'Total Value'],
       materials.map((m) => [
         m.name,
@@ -79,13 +79,12 @@ export default function Reports() {
 
   function exportPaymentsCsv() {
     downloadCsv(
-      'artisan-erp-payments-report.csv',
-      ['Payment #', 'Artisan', 'Type', 'Amount (INR)', 'Status'],
+      'kottravai-erp-payments-report.csv',
+      ['Artisan', 'Type', 'Amount (INR)', 'Status'],
       payments.map((p) => [
-        p.paymentNumber,
         p.artisan?.name || '',
         p.paymentType,
-        p.amount,
+        p.totalAmount,
         p.paymentStatus,
       ])
     );
@@ -94,23 +93,23 @@ export default function Reports() {
   return (
     <MainLayout title="Reports & Exports">
       {loading ? (
-        <Loader label="Generating operational reports..." />
+        <Loader label="Generating Kottravai operational reports..." />
       ) : error ? (
-        <div className="bg-white border border-red-200 rounded-xl p-6 flex items-center gap-2 text-sm text-[#EF4444]">
+        <div className="bg-[#FFFCF5] border border-[#DC2626]/30 rounded-2xl p-6 flex items-center gap-2 text-sm text-[#DC2626]">
           <AlertCircle className="w-4 h-4" />
           <span>{error}</span>
         </div>
       ) : (
         <div className="space-y-5">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
+          <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
             <div className="flex items-center gap-2.5">
-              <FileBarChart2 className="w-5 h-5 text-[#2563EB]" />
+              <FileBarChart2 className="w-5 h-5 text-[#8B4513]" />
               <div>
-                <h2 className="text-base font-semibold text-[#111827]">
-                  ArtisanERP Operational Summary
+                <h2 className="text-base font-bold text-[#292524]">
+                  Kottravai Operational Summary
                 </h2>
-                <p className="text-xs text-[#6B7280]">
-                  Print or save as PDF, or export raw CSV datasets
+                <p className="text-xs text-[#78716C]">
+                  Print or save as PDF, or export live CSV datasets
                 </p>
               </div>
             </div>
@@ -130,42 +129,40 @@ export default function Reports() {
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 shadow-sm space-y-6">
-            <div className="border-b border-slate-100 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">
+            <div className="border-b border-[#E3D8C8] pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h3 className="text-lg font-bold text-[#111827]">
-                  ArtisanERP Cluster Performance Report
+                <h3 className="text-lg font-bold text-[#8B4513]">
+                  Kottravai Cluster Performance Report
                 </h3>
-                <p className="text-xs text-[#6B7280]">
-                  Generated on {generatedAt}
-                </p>
+                <p className="text-xs text-[#78716C]">Generated on {generatedAt}</p>
               </div>
-              <span className="text-xs font-medium text-[#2563EB]">
-                Live Database Aggregation
+              <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#F0E9DC] text-[#52796F] border border-[#E3D8C8]">
+                Live Database Aggregation (Demo Records)
               </span>
             </div>
 
             {overview && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-100">
-                  <p className="text-xs text-[#6B7280]">Total Orders</p>
-                  <p className="mt-1 font-bold text-[#111827]">{overview.totalOrders}</p>
+                <div className="p-3.5 rounded-2xl bg-[#F0E9DC]/70 border border-[#E3D8C8]">
+                  <p className="text-xs text-[#78716C]">Total Orders</p>
+                  <p className="mt-1 font-bold text-[#292524]">{overview.totalOrders}</p>
                 </div>
-                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-100">
-                  <p className="text-xs text-[#6B7280]">Inventory Valuation</p>
-                  <p className="mt-1 font-bold text-[#111827]">
+                <div className="p-3.5 rounded-2xl bg-[#F0E9DC]/70 border border-[#E3D8C8]">
+                  <p className="text-xs text-[#78716C]">Inventory Valuation</p>
+                  <p className="mt-1 font-bold text-[#292524]">
                     {formatCurrency(overview.totalInventoryValue)}
                   </p>
                 </div>
-                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-100">
-                  <p className="text-xs text-[#6B7280]">Wages Paid</p>
-                  <p className="mt-1 font-bold text-[#22C55E]">
+                <div className="p-3.5 rounded-2xl bg-[#F0E9DC]/70 border border-[#E3D8C8]">
+                  <p className="text-xs text-[#78716C]">Wages Paid</p>
+                  <p className="mt-1 font-bold text-[#52796F]">
                     {formatCurrency(overview.totalPayments)}
                   </p>
                 </div>
-                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-100">
-                  <p className="text-xs text-[#6B7280]">Pending Wages</p>
-                  <p className="mt-1 font-bold text-[#F59E0B]">
+                <div className="p-3.5 rounded-2xl bg-[#F0E9DC]/70 border border-[#E3D8C8]">
+                  <p className="text-xs text-[#78716C]">Pending Wages</p>
+                  <p className="mt-1 font-bold text-[#D97706]">
                     {formatCurrency(overview.pendingArtisanPayments)}
                   </p>
                 </div>
@@ -174,26 +171,26 @@ export default function Reports() {
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div>
-                <h4 className="text-sm font-semibold text-[#111827] mb-2">
-                  Monthly Sales Summary
+                <h4 className="text-sm font-semibold text-[#292524] mb-2">
+                  Monthly Revenue Summary
                 </h4>
-                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <div className="border border-[#E3D8C8] rounded-2xl overflow-hidden bg-white">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-[#6B7280]">
+                    <thead className="bg-[#F0E9DC] text-[#78716C] border-b border-[#E3D8C8]">
                       <tr>
                         <th className="px-4 py-2.5">Month</th>
                         <th className="px-4 py-2.5 text-right">Orders</th>
-                        <th className="px-4 py-2.5 text-right">Total Sales</th>
+                        <th className="px-4 py-2.5 text-right">Revenue</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-[#E3D8C8]">
                       {(sales?.monthlySales || []).map((row) => (
                         <tr key={row.month}>
-                          <td className="px-4 py-2.5 font-medium text-[#111827]">{row.month}</td>
-                          <td className="px-4 py-2.5 text-right text-[#6B7280]">
+                          <td className="px-4 py-2.5 font-medium text-[#292524]">{row.month}</td>
+                          <td className="px-4 py-2.5 text-right text-[#78716C]">
                             {row.orderCount}
                           </td>
-                          <td className="px-4 py-2.5 text-right font-semibold text-[#111827]">
+                          <td className="px-4 py-2.5 text-right font-semibold text-[#292524]">
                             {formatCurrency(row.totalSales)}
                           </td>
                         </tr>
@@ -204,34 +201,54 @@ export default function Reports() {
               </div>
 
               <div>
-                <h4 className="text-sm font-semibold text-[#111827] mb-2">
+                <h4 className="text-sm font-semibold text-[#292524] mb-2">
                   Quality & Production Summary
                 </h4>
-                <div className="border border-slate-200 rounded-xl overflow-hidden">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-[#6B7280]">
-                      <tr>
-                        <th className="px-4 py-2.5">Plan #</th>
-                        <th className="px-4 py-2.5">Product</th>
-                        <th className="px-4 py-2.5 text-right">Progress</th>
-                        <th className="px-4 py-2.5 text-right">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {(production?.productionProgress || []).map((plan) => (
-                        <tr key={plan.planNumber}>
-                          <td className="px-4 py-2.5 font-medium text-[#111827]">
-                            {plan.planNumber}
-                          </td>
-                          <td className="px-4 py-2.5 text-[#6B7280]">{plan.productName}</td>
-                          <td className="px-4 py-2.5 text-right">
+                <div className="border border-[#E3D8C8] rounded-2xl overflow-hidden bg-white">
+                  <div className="sm:hidden divide-y divide-[#E3D8C8]">
+                    {(production?.productionProgress || []).map((plan) => (
+                      <div key={plan.planNumber} className="p-3 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#292524]">{plan.planNumber}</span>
+                          <span className="font-semibold text-[#8B4513]">{plan.status}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[#78716C]">
+                          <span className="truncate">{plan.productName}</span>
+                          <span className="font-semibold text-[#292524] shrink-0">
                             {plan.completedQuantity}/{plan.plannedQuantity}
-                          </td>
-                          <td className="px-4 py-2.5 text-right font-medium">{plan.status}</td>
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="hidden sm:block overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-[#F0E9DC] text-[#78716C] border-b border-[#E3D8C8]">
+                        <tr>
+                          <th className="px-4 py-2.5">Plan #</th>
+                          <th className="px-4 py-2.5">Product</th>
+                          <th className="px-4 py-2.5 text-right">Progress</th>
+                          <th className="px-4 py-2.5 text-right">Status</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-[#E3D8C8]">
+                        {(production?.productionProgress || []).map((plan) => (
+                          <tr key={plan.planNumber}>
+                            <td className="px-4 py-2.5 font-medium text-[#292524]">
+                              {plan.planNumber}
+                            </td>
+                            <td className="px-4 py-2.5 text-[#78716C]">{plan.productName}</td>
+                            <td className="px-4 py-2.5 text-right text-[#292524]">
+                              {plan.completedQuantity}/{plan.plannedQuantity}
+                            </td>
+                            <td className="px-4 py-2.5 text-right font-medium text-[#8B4513]">
+                              {plan.status}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             </div>

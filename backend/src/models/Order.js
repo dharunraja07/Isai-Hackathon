@@ -3,13 +3,18 @@ import mongoose from 'mongoose';
 export const ORDER_STATUSES = [
   'Pending',
   'Confirmed',
+  'Processing',
   'Material Procurement',
   'In Production',
   'Quality Check',
+  'Ready for Dispatch',
+  'Shipped',
   'Completed',
   'Delivered',
   'Cancelled',
 ];
+
+export const ORDER_PRIORITIES = ['Normal', 'High', 'Urgent'];
 
 export const PAYMENT_STATUSES = ['Unpaid', 'Partial', 'Paid'];
 
@@ -86,6 +91,11 @@ const orderSchema = new mongoose.Schema(
       type: String,
       enum: ORDER_STATUSES,
       default: 'Pending',
+    },
+    priority: {
+      type: String,
+      enum: ORDER_PRIORITIES,
+      default: 'Normal',
     },
     paymentStatus: {
       type: String,

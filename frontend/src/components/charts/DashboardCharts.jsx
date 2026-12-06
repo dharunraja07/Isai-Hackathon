@@ -11,18 +11,27 @@ import { Bar, Doughnut, Pie } from 'react-chartjs-2';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend);
 
-const PIE_COLORS = ['#2563EB', '#3B82F6', '#F59E0B', '#22C55E', '#8B5CF6', '#EF4444', '#64748B'];
+const PIE_COLORS = [
+  '#8B4513',
+  '#52796F',
+  '#D4A373',
+  '#D97706',
+  '#A66E38',
+  '#6B8F86',
+  '#DC2626',
+  '#78716C',
+];
 
 function ChartCard({ title, subtitle, empty, children }) {
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-sm flex flex-col">
+    <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col">
       <div className="mb-3">
-        <h3 className="text-sm font-semibold text-[#111827]">{title}</h3>
-        {subtitle && <p className="text-xs text-[#6B7280]">{subtitle}</p>}
+        <h3 className="text-sm font-semibold text-[#292524]">{title}</h3>
+        {subtitle && <p className="text-xs text-[#78716C]">{subtitle}</p>}
       </div>
       <div className="h-60 relative">
         {empty ? (
-          <div className="h-full flex items-center justify-center text-xs text-[#6B7280]">
+          <div className="h-full flex items-center justify-center text-xs text-[#78716C]">
             No data recorded yet
           </div>
         ) : (
@@ -44,20 +53,34 @@ export default function DashboardCharts({ salesData, productionData }) {
   const baseBarOptions = {
     responsive: true,
     maintainAspectRatio: false,
-    plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+    plugins: {
+      legend: {
+        position: 'bottom',
+        labels: { boxWidth: 12, font: { size: 11 }, color: '#292524' },
+      },
+    },
+    scales: {
+      x: { ticks: { color: '#78716C', font: { size: 11 } }, grid: { color: '#F0E9DC' } },
+      y: { ticks: { color: '#78716C', font: { size: 11 } }, grid: { color: '#F0E9DC' } },
+    },
   };
 
   const baseCircleOptions = {
     responsive: true,
     maintainAspectRatio: false,
-    plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+    plugins: {
+      legend: {
+        position: 'bottom',
+        labels: { boxWidth: 12, font: { size: 11 }, color: '#292524' },
+      },
+    },
   };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
       <ChartCard
-        title="Monthly Sales"
-        subtitle="Order revenue aggregated by month (₹)"
+        title="Monthly Revenue"
+        subtitle="Kottravai order value aggregated by month (₹)"
         empty={monthlySales.length === 0}
       >
         <Bar
@@ -66,9 +89,9 @@ export default function DashboardCharts({ salesData, productionData }) {
             labels: monthlySales.map((m) => m.month),
             datasets: [
               {
-                label: 'Sales (₹)',
+                label: 'Revenue (₹)',
                 data: monthlySales.map((m) => m.totalSales),
-                backgroundColor: '#2563EB',
+                backgroundColor: '#8B4513',
                 borderRadius: 6,
               },
             ],
@@ -77,8 +100,8 @@ export default function DashboardCharts({ salesData, productionData }) {
       </ChartCard>
 
       <ChartCard
-        title="Order Status Distribution"
-        subtitle="Breakdown across workflow stages"
+        title="Order Status Breakdown"
+        subtitle="Distribution across Kottravai order stages"
         empty={orderStatuses.length === 0}
       >
         <Pie
@@ -89,7 +112,8 @@ export default function DashboardCharts({ salesData, productionData }) {
               {
                 data: orderStatuses.map((s) => s.count),
                 backgroundColor: PIE_COLORS.slice(0, orderStatuses.length),
-                borderWidth: 1,
+                borderColor: '#FFFCF5',
+                borderWidth: 2,
               },
             ],
           }}
@@ -97,8 +121,8 @@ export default function DashboardCharts({ salesData, productionData }) {
       </ChartCard>
 
       <ChartCard
-        title="Production Progress"
-        subtitle="Planned vs completed units per plan"
+        title="Production Overview"
+        subtitle="Planned vs completed units per Kottravai batch"
         empty={productionProgress.length === 0}
       >
         <Bar
@@ -109,13 +133,13 @@ export default function DashboardCharts({ salesData, productionData }) {
               {
                 label: 'Planned',
                 data: productionProgress.map((p) => p.plannedQuantity),
-                backgroundColor: '#CBD5E1',
+                backgroundColor: '#D4A373',
                 borderRadius: 4,
               },
               {
                 label: 'Completed',
                 data: productionProgress.map((p) => p.completedQuantity),
-                backgroundColor: '#2563EB',
+                backgroundColor: '#52796F',
                 borderRadius: 4,
               },
             ],
@@ -124,8 +148,8 @@ export default function DashboardCharts({ salesData, productionData }) {
       </ChartCard>
 
       <ChartCard
-        title="Artisan Productivity"
-        subtitle="Assigned vs completed units by artisan"
+        title="Artisan Craft Output"
+        subtitle="Assigned vs completed handcrafted units"
         empty={artisanProductivity.length === 0}
       >
         <Bar
@@ -136,13 +160,13 @@ export default function DashboardCharts({ salesData, productionData }) {
               {
                 label: 'Assigned',
                 data: artisanProductivity.map((a) => a.assignedQuantity),
-                backgroundColor: '#93C5FD',
+                backgroundColor: '#D4A373',
                 borderRadius: 4,
               },
               {
                 label: 'Completed',
                 data: artisanProductivity.map((a) => a.completedQuantity),
-                backgroundColor: '#22C55E',
+                backgroundColor: '#8B4513',
                 borderRadius: 4,
               },
             ],
@@ -151,8 +175,8 @@ export default function DashboardCharts({ salesData, productionData }) {
       </ChartCard>
 
       <ChartCard
-        title="Inventory Stock Levels"
-        subtitle="Available stock vs minimum threshold"
+        title="Raw Material Stock vs Minimum"
+        subtitle="Natural craft inputs against reorder thresholds"
         empty={inventoryStock.length === 0}
       >
         <Bar
@@ -163,13 +187,13 @@ export default function DashboardCharts({ salesData, productionData }) {
               {
                 label: 'Available',
                 data: inventoryStock.map((m) => m.availableStock),
-                backgroundColor: '#3B82F6',
+                backgroundColor: '#52796F',
                 borderRadius: 4,
               },
               {
                 label: 'Minimum',
                 data: inventoryStock.map((m) => m.minimumStock),
-                backgroundColor: '#F59E0B',
+                backgroundColor: '#D97706',
                 borderRadius: 4,
               },
             ],
@@ -179,7 +203,7 @@ export default function DashboardCharts({ salesData, productionData }) {
 
       <ChartCard
         title="Quality Inspection Results"
-        subtitle="Accepted vs rejected units across inspections"
+        subtitle="Accepted vs rework/rejected handcrafted units"
         empty={quality.accepted + quality.rejected === 0}
       >
         <Doughnut
@@ -189,8 +213,9 @@ export default function DashboardCharts({ salesData, productionData }) {
             datasets: [
               {
                 data: [quality.accepted, quality.rejected],
-                backgroundColor: ['#22C55E', '#EF4444'],
-                borderWidth: 1,
+                backgroundColor: ['#52796F', '#DC2626'],
+                borderColor: '#FFFCF5',
+                borderWidth: 2,
               },
             ],
           }}

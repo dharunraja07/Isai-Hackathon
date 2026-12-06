@@ -95,6 +95,7 @@ export async function getOrders(req, res, next) {
     const [orders, total] = await Promise.all([
       Order.find(filter)
         .populate('customer', 'name phone email customerType address')
+        .populate('items.product', 'name sku image category')
         .sort({ orderDate: -1, createdAt: -1 })
         .skip(skip)
         .limit(limit),
@@ -125,7 +126,7 @@ export async function createOrder(req, res, next) {
       });
     }
 
-    const { customer, items, orderDate, expectedDeliveryDate, notes, paymentStatus } =
+    const { customer, items, orderDate, expectedDeliveryDate, notes, paymentStatus, priority } =
       validation.data;
 
     const customerDoc = await Customer.findById(customer);
@@ -148,11 +149,15 @@ export async function createOrder(req, res, next) {
       expectedDeliveryDate,
       notes,
       paymentStatus,
+      priority,
       status: 'Pending',
       createdBy: req.user._id,
     });
 
-    await order.populate('customer', 'name phone email customerType address');
+    await order.populate([
+      { path: 'customer', select: 'name phone email customerType address' },
+      { path: 'items.product', select: 'name sku image category' },
+    ]);
 
     return res.status(201).json({
       success: true,
@@ -257,9 +262,15 @@ export async function updateOrder(req, res, next) {
     if (req.body.paymentStatus !== undefined) {
       order.paymentStatus = validation.data.paymentStatus;
     }
+    if (req.body.priority !== undefined) {
+      order.priority = validation.data.priority;
+    }
 
     await order.save();
-    await order.populate('customer', 'name phone email customerType address');
+    await order.populate([
+      { path: 'customer', select: 'name phone email customerType address' },
+      { path: 'items.product', select: 'name sku image category' },
+    ]);
 
     return res.status(200).json({
       success: true,

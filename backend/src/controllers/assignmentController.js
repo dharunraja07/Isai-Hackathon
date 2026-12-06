@@ -44,11 +44,11 @@ export async function getAssignments(req, res, next) {
           path: 'production',
           select: 'planNumber plannedQuantity completedQuantity status expectedEndDate product order',
           populate: [
-            { path: 'product', select: 'name unit' },
+            { path: 'product', select: 'name unit image sku' },
             { path: 'order', select: 'orderNumber' },
           ],
         })
-        .populate('artisan', 'name phone skills paymentType')
+        .populate('artisan', 'name phone skills paymentType photo artisanCode')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit),

@@ -1,6 +1,9 @@
 import {
   AlertCircle,
+  Eye,
   FileText,
+  LayoutGrid,
+  List,
   Pencil,
   Plus,
   Printer,
@@ -15,35 +18,49 @@ import SearchBar from '../../components/common/SearchBar';
 import MainLayout from '../../components/layout/MainLayout';
 import api from '../../services/api';
 import { formatCurrency, formatDate, toInputDate } from '../../utils/formatters';
+import { getProductImage, handleImageError } from '../../utils/productImages';
 
 const ORDER_STATUSES = [
   'Pending',
   'Confirmed',
+  'Processing',
   'Material Procurement',
   'In Production',
   'Quality Check',
+  'Ready for Dispatch',
+  'Shipped',
   'Completed',
   'Delivered',
   'Cancelled',
 ];
 
+const ORDER_PRIORITIES = ['Normal', 'High', 'Urgent'];
 const PAYMENT_STATUSES = ['Unpaid', 'Partial', 'Paid'];
 
 const STATUS_BADGE = {
-  Pending: 'bg-slate-100 text-slate-700',
-  Confirmed: 'bg-blue-50 text-[#2563EB]',
-  'Material Procurement': 'bg-amber-50 text-[#F59E0B]',
-  'In Production': 'bg-indigo-50 text-indigo-600',
-  'Quality Check': 'bg-purple-50 text-purple-600',
-  Completed: 'bg-emerald-50 text-[#22C55E]',
-  Delivered: 'bg-emerald-100 text-emerald-800',
-  Cancelled: 'bg-red-50 text-[#EF4444]',
+  Pending: 'bg-[#F0E9DC] text-[#78716C]',
+  Confirmed: 'bg-[#8B4513]/15 text-[#8B4513]',
+  Processing: 'bg-[#D4A373]/25 text-[#8B4513]',
+  'Material Procurement': 'bg-[#D97706]/15 text-[#D97706]',
+  'In Production': 'bg-[#8B4513]/15 text-[#8B4513]',
+  'Quality Check': 'bg-[#52796F]/15 text-[#52796F]',
+  'Ready for Dispatch': 'bg-[#52796F]/20 text-[#52796F]',
+  Shipped: 'bg-[#52796F]/20 text-[#52796F]',
+  Completed: 'bg-[#52796F]/20 text-[#52796F]',
+  Delivered: 'bg-[#52796F] text-white',
+  Cancelled: 'bg-[#DC2626]/15 text-[#DC2626]',
+};
+
+const PRIORITY_BADGE = {
+  Normal: 'bg-[#F0E9DC] text-[#78716C]',
+  High: 'bg-[#D97706]/15 text-[#D97706]',
+  Urgent: 'bg-[#DC2626]/15 text-[#DC2626]',
 };
 
 const PAYMENT_BADGE = {
-  Unpaid: 'bg-red-50 text-[#EF4444]',
-  Partial: 'bg-amber-50 text-[#F59E0B]',
-  Paid: 'bg-emerald-50 text-[#22C55E]',
+  Unpaid: 'bg-[#DC2626]/15 text-[#DC2626]',
+  Partial: 'bg-[#D97706]/15 text-[#D97706]',
+  Paid: 'bg-[#52796F]/15 text-[#52796F]',
 };
 
 function createEmptyOrderForm() {
@@ -53,6 +70,7 @@ function createEmptyOrderForm() {
     customer: '',
     orderDate: toInputDate(new Date()),
     expectedDeliveryDate: toInputDate(defaultDelivery),
+    priority: 'Normal',
     paymentStatus: 'Unpaid',
     notes: '',
     items: [{ product: '', quantity: 1 }],
@@ -63,11 +81,13 @@ export default function Orders() {
   const [orders, setOrders] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [products, setProducts] = useState([]);
+  const [productions, setProductions] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [paymentFilter, setPaymentFilter] = useState('');
+  const [viewMode, setViewMode] = useState('table');
   const [page, setPage] = useState(1);
 
   const [loading, setLoading] = useState(true);
@@ -80,6 +100,7 @@ export default function Orders() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
 
+  const [detailOrder, setDetailOrder] = useState(null);
   const [invoiceOrder, setInvoiceOrder] = useState(null);
   const [statusModalOrder, setStatusModalOrder] = useState(null);
   const [nextStatus, setNextStatus] = useState('');
@@ -94,7 +115,7 @@ export default function Orders() {
       .get('/orders', {
         params: {
           page,
-          limit: 10,
+          limit: 12,
           search: search.trim() || undefined,
           status: statusFilter || undefined,
           paymentStatus: paymentFilter || undefined,
@@ -124,15 +145,15 @@ export default function Orders() {
     Promise.all([
       api.get('/customers', { params: { limit: 100 } }),
       api.get('/products', { params: { limit: 100 } }),
+      api.get('/productions', { params: { limit: 100 } }).catch(() => ({ data: { data: {} } })),
     ])
-      .then(([custRes, prodRes]) => {
+      .then(([custRes, prodRes, planRes]) => {
         if (ignore) return;
         setCustomers(custRes.data?.data?.customers || []);
         setProducts(prodRes.data?.data?.products || []);
+        setProductions(planRes.data?.data?.productions || []);
       })
-      .catch(() => {
-        // Reference errors surface when opening the order modal if empty
-      });
+      .catch(() => {});
 
     return () => {
       ignore = true;
@@ -145,6 +166,11 @@ export default function Orders() {
   }, []);
 
   const productMap = new Map(products.map((p) => [p._id, p]));
+
+  function resolveItemProduct(item) {
+    if (item?.product && typeof item.product === 'object') return item.product;
+    return productMap.get(item?.product) || null;
+  }
 
   function openCreateModal() {
     setEditingOrder(null);
@@ -159,6 +185,7 @@ export default function Orders() {
       customer: order.customer?._id || order.customer || '',
       orderDate: toInputDate(order.orderDate),
       expectedDeliveryDate: toInputDate(order.expectedDeliveryDate),
+      priority: order.priority || 'Normal',
       paymentStatus: order.paymentStatus || 'Unpaid',
       notes: order.notes || '',
       items: (order.items || []).map((item) => ({
@@ -171,12 +198,10 @@ export default function Orders() {
   }
 
   function updateItemRow(index, field, value) {
-    setFormData((prev) => {
-      const updated = prev.items.map((item, idx) =>
-        idx === index ? { ...item, [field]: value } : item
-      );
-      return { ...prev, items: updated };
-    });
+    setFormData((prev) => ({
+      ...prev,
+      items: prev.items.map((item, idx) => (idx === index ? { ...item, [field]: value } : item)),
+    }));
   }
 
   function addItemRow() {
@@ -208,6 +233,7 @@ export default function Orders() {
         customer: formData.customer,
         orderDate: formData.orderDate,
         expectedDeliveryDate: formData.expectedDeliveryDate,
+        priority: formData.priority,
         paymentStatus: formData.paymentStatus,
         notes: formData.notes,
         items: formData.items.map((item) => ({
@@ -263,15 +289,22 @@ export default function Orders() {
     }
   }
 
+  const inputClass =
+    'w-full px-3 py-2 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]';
+
+  const detailLinkedPlans = detailOrder
+    ? productions.filter((p) => (p.order?._id || p.order) === detailOrder._id)
+    : [];
+
   return (
     <MainLayout title="Orders">
       <div className="space-y-5">
         {feedback.text && (
           <div
-            className={`px-4 py-3 rounded-xl border text-sm flex items-center justify-between ${
+            className={`px-4 py-3 rounded-2xl border text-sm flex items-center justify-between ${
               feedback.type === 'error'
-                ? 'bg-red-50 border-red-200 text-[#EF4444]'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                ? 'bg-[#DC2626]/10 border-[#DC2626]/30 text-[#DC2626]'
+                : 'bg-[#52796F]/10 border-[#52796F]/30 text-[#52796F]'
             }`}
           >
             <span>{feedback.text}</span>
@@ -285,7 +318,8 @@ export default function Orders() {
           </div>
         )}
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        {/* Filters + View Toggle + New Order */}
+        <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
             <SearchBar
               value={search}
@@ -294,7 +328,7 @@ export default function Orders() {
                 setPage(1);
               }}
               placeholder="Search by order # or customer..."
-              className="sm:w-72"
+              className="sm:w-64"
             />
             <select
               value={statusFilter}
@@ -302,7 +336,7 @@ export default function Orders() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              className="px-3 py-2 rounded-xl border border-[#E3D8C8] bg-[#FFFCF5] text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]"
             >
               <option value="">All Order Statuses</option>
               {ORDER_STATUSES.map((st) => (
@@ -317,7 +351,7 @@ export default function Orders() {
                 setPaymentFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              className="px-3 py-2 rounded-xl border border-[#E3D8C8] bg-[#FFFCF5] text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]"
             >
               <option value="">All Payments</option>
               {PAYMENT_STATUSES.map((ps) => (
@@ -328,202 +362,305 @@ export default function Orders() {
             </select>
           </div>
 
-          <Button onClick={openCreateModal} className="w-full lg:w-auto">
-            <Plus className="w-4 h-4" />
-            New Order
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="hidden md:inline-flex rounded-xl border border-[#E3D8C8] bg-[#F0E9DC] p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
+                  viewMode === 'table'
+                    ? 'bg-[#FFFCF5] text-[#8B4513] shadow-sm'
+                    : 'text-[#78716C] hover:text-[#292524]'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                Table
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('cards')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
+                  viewMode === 'cards'
+                    ? 'bg-[#FFFCF5] text-[#8B4513] shadow-sm'
+                    : 'text-[#78716C] hover:text-[#292524]'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                Cards
+              </button>
+            </div>
+
+            <Button onClick={openCreateModal} className="w-full sm:w-auto">
+              <Plus className="w-4 h-4" />
+              New Order
+            </Button>
+          </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        {/* Orders Content */}
+        <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-sm overflow-hidden">
           {loading ? (
-            <Loader label="Loading orders..." />
+            <Loader label="Loading Kottravai orders..." />
           ) : error ? (
-            <div className="p-6 flex items-center gap-2 text-sm text-[#EF4444]">
+            <div className="p-6 flex items-center gap-2 text-sm text-[#DC2626]">
               <AlertCircle className="w-4 h-4" />
               <span>{error}</span>
             </div>
           ) : orders.length === 0 ? (
             <div className="p-12 text-center">
-              <ShoppingBag className="w-10 h-10 text-slate-300 mx-auto" />
-              <p className="mt-3 text-sm font-medium text-[#111827]">No orders found</p>
-              <p className="mt-1 text-xs text-[#6B7280]">
-                Create a new customer order with one or more products.
+              <ShoppingBag className="w-10 h-10 text-[#D4A373] mx-auto" />
+              <p className="mt-3 text-sm font-semibold text-[#292524]">No orders found</p>
+              <p className="mt-1 text-xs text-[#78716C]">
+                Create a new customer order using verified Kottravai products.
               </p>
             </div>
           ) : (
             <>
-              <div className="md:hidden divide-y divide-slate-100">
-                {orders.map((order) => (
-                  <div key={order._id} className="p-4 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[#111827]">{order.orderNumber}</p>
-                        <p className="text-xs text-[#6B7280] truncate">
-                          {order.customer?.name || 'Unknown'} • {order.items?.length || 0} item(s)
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => openStatusModal(order)}
-                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 cursor-pointer ${
-                          STATUS_BADGE[order.status] || 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        {order.status}
-                      </button>
-                    </div>
+              {/* Card View (always on mobile, or when Cards selected on desktop) */}
+              <div
+                className={`${
+                  viewMode === 'cards'
+                    ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-4'
+                    : 'md:hidden divide-y divide-[#E3D8C8]'
+                }`}
+              >
+                {orders.map((order) => {
+                  const firstItem = order.items?.[0];
+                  const firstProduct = resolveItemProduct(firstItem);
+                  return (
+                    <div
+                      key={order._id}
+                      className={`${
+                        viewMode === 'cards'
+                          ? 'bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm'
+                          : 'p-4'
+                      } space-y-3 flex flex-col justify-between`}
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <img
+                              src={getProductImage(firstProduct)}
+                              alt={firstItem?.productName || 'Order item'}
+                              onError={handleImageError()}
+                              className="w-12 h-12 rounded-xl object-cover border border-[#E3D8C8] shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <p className="font-bold text-sm text-[#292524]">{order.orderNumber}</p>
+                              <p className="text-xs text-[#78716C] truncate">
+                                {order.customer?.name || 'Unknown Customer'}
+                              </p>
+                              <p className="text-[11px] text-[#8B4513] truncate">
+                                {firstItem?.productName}
+                                {order.items?.length > 1 ? ` +${order.items.length - 1} more` : ''}
+                              </p>
+                            </div>
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                              PRIORITY_BADGE[order.priority || 'Normal']
+                            }`}
+                          >
+                            {order.priority || 'Normal'}
+                          </span>
+                        </div>
 
-                    <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-2.5 text-xs">
-                      <div>
-                        <p className="text-[#6B7280]">Total</p>
-                        <p className="font-semibold text-[#111827]">
-                          {formatCurrency(order.totalAmount)}
-                        </p>
+                        <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#F0E9DC]/70 border border-[#E3D8C8] p-2.5 text-xs">
+                          <div>
+                            <p className="text-[#78716C]">Total</p>
+                            <p className="font-bold text-[#292524]">
+                              {formatCurrency(order.totalAmount)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[#78716C]">Delivery</p>
+                            <p className="font-medium text-[#292524]">
+                              {formatDate(order.expectedDeliveryDate)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[#78716C]">Payment</p>
+                            <span
+                              className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                PAYMENT_BADGE[order.paymentStatus] || 'bg-[#F0E9DC] text-[#78716C]'
+                              }`}
+                            >
+                              {order.paymentStatus}
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-[#6B7280]">Delivery</p>
-                        <p className="font-medium text-[#111827]">
-                          {formatDate(order.expectedDeliveryDate)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[#6B7280]">Payment</p>
-                        <span
-                          className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                            PAYMENT_BADGE[order.paymentStatus] || 'bg-slate-100 text-slate-700'
+
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => openStatusModal(order)}
+                          className={`px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer ${
+                            STATUS_BADGE[order.status] || 'bg-[#F0E9DC] text-[#78716C]'
                           }`}
                         >
-                          {order.paymentStatus}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="flex-1"
-                        onClick={() => setInvoiceOrder(order)}
-                      >
-                        <FileText className="w-3.5 h-3.5" />
-                        Invoice
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="flex-1"
-                        onClick={() => openStatusModal(order)}
-                      >
-                        Status
-                      </Button>
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(order)}
-                        className="p-2 rounded-lg border border-slate-200 text-[#6B7280] hover:bg-slate-50 cursor-pointer"
-                        aria-label="Edit order"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-                      <th className="px-6 py-3">Order #</th>
-                      <th className="px-6 py-3">Customer</th>
-                      <th className="px-6 py-3">Items</th>
-                      <th className="px-6 py-3">Total</th>
-                      <th className="px-6 py-3">Delivery</th>
-                      <th className="px-6 py-3">Status</th>
-                      <th className="px-6 py-3">Payment</th>
-                      <th className="px-6 py-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-sm">
-                    {orders.map((order) => (
-                      <tr key={order._id} className="hover:bg-slate-50/60">
-                        <td className="px-6 py-3.5 font-semibold text-[#111827]">
-                          {order.orderNumber}
-                        </td>
-                        <td className="px-6 py-3.5">
-                          <p className="font-medium text-[#111827]">
-                            {order.customer?.name || 'Unknown'}
-                          </p>
-                          <p className="text-xs text-[#6B7280]">{order.customer?.phone}</p>
-                        </td>
-                        <td className="px-6 py-3.5 text-[#6B7280]">
-                          {order.items?.length || 0} item(s)
-                        </td>
-                        <td className="px-6 py-3.5 font-semibold text-[#111827]">
-                          {formatCurrency(order.totalAmount)}
-                        </td>
-                        <td className="px-6 py-3.5 text-[#6B7280]">
-                          {formatDate(order.expectedDeliveryDate)}
-                        </td>
-                        <td className="px-6 py-3.5">
+                          {order.status}
+                        </button>
+                        <div className="ml-auto flex items-center gap-1.5">
+                          <Button size="sm" variant="secondary" onClick={() => setDetailOrder(order)}>
+                            <Eye className="w-3.5 h-3.5" />
+                            Track
+                          </Button>
+                          <Button size="sm" variant="secondary" onClick={() => setInvoiceOrder(order)}>
+                            <FileText className="w-3.5 h-3.5" />
+                          </Button>
                           <button
                             type="button"
-                            onClick={() => openStatusModal(order)}
-                            className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold cursor-pointer ${
-                              STATUS_BADGE[order.status] || 'bg-slate-100 text-slate-700'
-                            }`}
-                            title="Click to update status"
+                            onClick={() => openEditModal(order)}
+                            className="p-1.5 rounded-lg border border-[#E3D8C8] text-[#78716C] hover:text-[#8B4513] hover:bg-[#F0E9DC] cursor-pointer"
+                            aria-label="Edit order"
                           >
-                            {order.status}
+                            <Pencil className="w-3.5 h-3.5" />
                           </button>
-                        </td>
-                        <td className="px-6 py-3.5">
-                          <span
-                            className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                              PAYMENT_BADGE[order.paymentStatus] || 'bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            {order.paymentStatus}
-                          </span>
-                        </td>
-                        <td className="px-6 py-3.5 text-right">
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => setInvoiceOrder(order)}
-                              className="p-1.5 rounded-lg text-[#6B7280] hover:bg-slate-100 hover:text-[#2563EB] cursor-pointer"
-                              title="View Invoice"
-                            >
-                              <FileText className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(order)}
-                              className="p-1.5 rounded-lg text-[#6B7280] hover:bg-slate-100 hover:text-[#111827] cursor-pointer"
-                              title="Edit order"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
+
+              {/* Desktop Table View */}
+              {viewMode === 'table' && (
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-[#F0E9DC] text-xs font-semibold uppercase tracking-wider text-[#78716C] border-b border-[#E3D8C8]">
+                      <tr>
+                        <th className="px-4 py-3">Order & Products</th>
+                        <th className="px-4 py-3">Customer</th>
+                        <th className="px-4 py-3">Priority</th>
+                        <th className="px-4 py-3">Amount</th>
+                        <th className="px-4 py-3">Delivery</th>
+                        <th className="px-4 py-3">Order Status</th>
+                        <th className="px-4 py-3">Payment</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E3D8C8]">
+                      {orders.map((order) => {
+                        const firstItem = order.items?.[0];
+                        const firstProduct = resolveItemProduct(firstItem);
+                        return (
+                          <tr key={order._id} className="hover:bg-[#F0E9DC]/40 transition-colors">
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-3">
+                                <img
+                                  src={getProductImage(firstProduct)}
+                                  alt={firstItem?.productName || 'Kottravai item'}
+                                  onError={handleImageError()}
+                                  className="w-10 h-10 rounded-xl object-cover border border-[#E3D8C8] shrink-0"
+                                />
+                                <div>
+                                  <p className="font-semibold text-[#292524]">{order.orderNumber}</p>
+                                  <p className="text-xs text-[#78716C] max-w-[200px] truncate">
+                                    {firstItem?.productName}
+                                    {order.items?.length > 1
+                                      ? ` +${order.items.length - 1} more`
+                                      : ''}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <p className="font-medium text-[#292524]">
+                                {order.customer?.name || 'Unknown'}
+                              </p>
+                              <p className="text-xs text-[#78716C]">
+                                {order.customer?.customerType || 'Direct'}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                                  PRIORITY_BADGE[order.priority || 'Normal']
+                                }`}
+                              >
+                                {order.priority || 'Normal'}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 font-semibold text-[#292524]">
+                              {formatCurrency(order.totalAmount)}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-[#78716C]">
+                              {formatDate(order.expectedDeliveryDate)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <button
+                                type="button"
+                                onClick={() => openStatusModal(order)}
+                                className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold cursor-pointer ${
+                                  STATUS_BADGE[order.status] || 'bg-[#F0E9DC] text-[#78716C]'
+                                }`}
+                                title="Click to update order status"
+                              >
+                                {order.status}
+                              </button>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                                  PAYMENT_BADGE[order.paymentStatus] || 'bg-[#F0E9DC] text-[#78716C]'
+                                }`}
+                              >
+                                {order.paymentStatus}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailOrder(order)}
+                                  className="p-1.5 rounded-lg text-[#78716C] hover:text-[#8B4513] hover:bg-[#F0E9DC] cursor-pointer"
+                                  title="Order Details & Tracking"
+                                >
+                                  <Eye className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setInvoiceOrder(order)}
+                                  className="p-1.5 rounded-lg text-[#78716C] hover:text-[#52796F] hover:bg-[#F0E9DC] cursor-pointer"
+                                  title="View Invoice"
+                                >
+                                  <FileText className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(order)}
+                                  className="p-1.5 rounded-lg text-[#78716C] hover:text-[#8B4513] hover:bg-[#F0E9DC] cursor-pointer"
+                                  title="Edit Order"
+                                >
+                                  <Pencil className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </>
           )}
 
           {pagination.totalPages > 1 && (
-            <div className="px-6 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-[#6B7280]">
+            <div className="px-4 py-3 border-t border-[#E3D8C8] flex items-center justify-between text-xs text-[#78716C]">
               <span>
-                Page {pagination.page} of {pagination.totalPages} ({pagination.total} total)
+                Page {pagination.page} of {pagination.totalPages} ({pagination.total} orders)
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex gap-2">
                 <Button
                   variant="secondary"
                   size="sm"
                   disabled={page <= 1}
-                  onClick={() => setPage((p) => p - 1)}
+                  onClick={() => {
+                    setLoading(true);
+                    setPage((p) => p - 1);
+                  }}
                 >
                   Previous
                 </Button>
@@ -531,7 +668,10 @@ export default function Orders() {
                   variant="secondary"
                   size="sm"
                   disabled={page >= pagination.totalPages}
-                  onClick={() => setPage((p) => p + 1)}
+                  onClick={() => {
+                    setLoading(true);
+                    setPage((p) => p + 1);
+                  }}
                 >
                   Next
                 </Button>
@@ -541,28 +681,28 @@ export default function Orders() {
         </div>
       </div>
 
+      {/* Create / Edit Order Modal */}
       <Modal
         isOpen={formOpen}
         onClose={() => setFormOpen(false)}
-        title={editingOrder ? `Edit Order ${editingOrder.orderNumber}` : 'Create New Order'}
-        subtitle="Subtotals and total amounts are verified and recalculated on the server."
+        title={editingOrder ? `Edit Order ${editingOrder.orderNumber}` : 'Create Kottravai Order'}
         size="lg"
       >
         <form onSubmit={handleSaveOrder} className="space-y-4">
           {formError && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#EF4444]">
+            <div className="px-3 py-2 rounded-xl bg-[#DC2626]/10 border border-[#DC2626]/30 text-xs text-[#DC2626]">
               {formError}
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-[#111827]">Customer *</label>
+              <label className="block text-xs font-medium text-[#78716C] mb-1">Customer</label>
               <select
                 required
                 value={formData.customer}
                 onChange={(e) => setFormData({ ...formData, customer: e.target.value })}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className={inputClass}
               >
                 <option value="">Select customer...</option>
                 {customers.map((c) => (
@@ -574,11 +714,54 @@ export default function Orders() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[#111827]">Payment Status</label>
+              <label className="block text-xs font-medium text-[#78716C] mb-1">Priority</label>
+              <select
+                value={formData.priority}
+                onChange={(e) => setFormData({ ...formData, priority: e.target.value })}
+                className={inputClass}
+              >
+                {ORDER_PRIORITIES.map((pr) => (
+                  <option key={pr} value={pr}>
+                    {pr}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#78716C] mb-1">Order Date</label>
+              <input
+                type="date"
+                required
+                value={formData.orderDate}
+                onChange={(e) => setFormData({ ...formData, orderDate: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#78716C] mb-1">
+                Expected Delivery
+              </label>
+              <input
+                type="date"
+                required
+                value={formData.expectedDeliveryDate}
+                onChange={(e) =>
+                  setFormData({ ...formData, expectedDeliveryDate: e.target.value })
+                }
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#78716C] mb-1">
+                Payment Status
+              </label>
               <select
                 value={formData.paymentStatus}
                 onChange={(e) => setFormData({ ...formData, paymentStatus: e.target.value })}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className={inputClass}
               >
                 {PAYMENT_STATUSES.map((ps) => (
                   <option key={ps} value={ps}>
@@ -589,116 +772,92 @@ export default function Orders() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-[#111827]">Order Date *</label>
-              <input
-                type="date"
-                required
-                value={formData.orderDate}
-                onChange={(e) => setFormData({ ...formData, orderDate: e.target.value })}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-[#111827]">
-                Expected Delivery Date *
-              </label>
-              <input
-                type="date"
-                required
-                value={formData.expectedDeliveryDate}
-                onChange={(e) => setFormData({ ...formData, expectedDeliveryDate: e.target.value })}
-                className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2">
+          {/* Line Items with Live Product Thumbnails */}
+          <div className="border-t border-[#E3D8C8] pt-3 space-y-2.5">
             <div className="flex items-center justify-between">
-              <label className="text-sm font-medium text-[#111827]">Order Items *</label>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#78716C]">
+                Order Line Items
+              </p>
               <Button type="button" variant="secondary" size="sm" onClick={addItemRow}>
                 <Plus className="w-3.5 h-3.5" />
                 Add Product
               </Button>
             </div>
 
-            <div className="space-y-2">
-              {formData.items.map((item, idx) => {
-                const selectedProd = productMap.get(item.product);
-                const lineSubtotal = selectedProd
-                  ? selectedProd.sellingPrice * (Number(item.quantity) || 0)
-                  : 0;
-                return (
-                  <div
-                    key={idx}
-                    className="grid grid-cols-12 gap-2 items-center p-2.5 rounded-lg bg-slate-50 border border-slate-200"
-                  >
-                    <div className="col-span-12 sm:col-span-6">
-                      <select
-                        required
-                        value={item.product}
-                        onChange={(e) => updateItemRow(idx, 'product', e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                      >
-                        <option value="">Select product...</option>
-                        {products
-                          .filter((p) => p.isActive || p._id === item.product)
-                          .map((p) => (
-                            <option key={p._id} value={p._id}>
-                              {p.name} — {formatCurrency(p.sellingPrice)} / {p.unit}
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-
-                    <div className="col-span-5 sm:col-span-2">
-                      <input
-                        type="number"
-                        min="1"
-                        required
-                        value={item.quantity}
-                        onChange={(e) => updateItemRow(idx, 'quantity', e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                      />
-                    </div>
-
-                    <div className="col-span-5 sm:col-span-3 text-right text-sm font-semibold text-[#111827]">
-                      {formatCurrency(lineSubtotal)}
-                    </div>
-
-                    <div className="col-span-2 sm:col-span-1 text-right">
-                      {formData.items.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => removeItemRow(idx)}
-                          className="p-1.5 rounded-lg text-[#6B7280] hover:bg-red-50 hover:text-[#EF4444] cursor-pointer"
-                          title="Remove item"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
+            {formData.items.map((row, idx) => {
+              const selectedProd = productMap.get(row.product);
+              const subtotal = selectedProd
+                ? selectedProd.sellingPrice * (Number(row.quantity) || 0)
+                : 0;
+              return (
+                <div
+                  key={idx}
+                  className="grid grid-cols-12 gap-2 items-center bg-[#F0E9DC]/60 border border-[#E3D8C8] p-2.5 rounded-xl"
+                >
+                  <div className="col-span-2 sm:col-span-1">
+                    <img
+                      src={getProductImage(selectedProd)}
+                      alt={selectedProd?.name || 'Product preview'}
+                      onError={handleImageError()}
+                      className="w-10 h-10 rounded-lg object-cover border border-[#E3D8C8]"
+                    />
                   </div>
-                );
-              })}
-            </div>
+                  <div className="col-span-10 sm:col-span-6">
+                    <select
+                      required
+                      value={row.product}
+                      onChange={(e) => updateItemRow(idx, 'product', e.target.value)}
+                      className={inputClass}
+                    >
+                      <option value="">Select Kottravai product...</option>
+                      {products.map((p) => (
+                        <option key={p._id} value={p._id}>
+                          {p.name} ({formatCurrency(p.sellingPrice)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-span-4 sm:col-span-2">
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      value={row.quantity}
+                      onChange={(e) => updateItemRow(idx, 'quantity', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="col-span-6 sm:col-span-2 text-right text-xs font-semibold text-[#292524]">
+                    {formatCurrency(subtotal)}
+                  </div>
+                  <div className="col-span-2 sm:col-span-1 text-right">
+                    {formData.items.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeItemRow(idx)}
+                        className="p-1.5 rounded-lg text-[#78716C] hover:bg-[#DC2626]/10 hover:text-[#DC2626] cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
 
-            <div className="flex justify-end pt-2 text-sm">
-              <span className="text-[#6B7280] mr-2">Estimated Total:</span>
-              <span className="font-bold text-[#111827]">{formatCurrency(estimatedTotal)}</span>
+            <div className="flex justify-end pt-2 text-sm font-bold text-[#292524]">
+              Estimated Order Total: {formatCurrency(estimatedTotal)}
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-[#111827]">Notes</label>
+            <label className="block text-xs font-medium text-[#78716C] mb-1">Order Notes</label>
             <textarea
               rows={2}
               value={formData.notes}
               onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-              placeholder="Packaging or delivery instructions..."
+              placeholder="Packaging, branding sleeve, or delivery notes..."
+              className={inputClass}
             />
           </div>
 
@@ -713,19 +872,150 @@ export default function Orders() {
         </form>
       </Modal>
 
+      {/* Order Details & Production Tracking Modal */}
+      <Modal
+        isOpen={Boolean(detailOrder)}
+        onClose={() => setDetailOrder(null)}
+        title={detailOrder ? `Order ${detailOrder.orderNumber}` : 'Order Details'}
+        size="lg"
+      >
+        {detailOrder && (
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#F0E9DC]/70 border border-[#E3D8C8] rounded-2xl p-3.5 text-xs">
+              <div>
+                <p className="text-[#78716C]">Customer</p>
+                <p className="mt-0.5 font-semibold text-[#292524]">{detailOrder.customer?.name}</p>
+              </div>
+              <div>
+                <p className="text-[#78716C]">Delivery Due</p>
+                <p className="mt-0.5 font-semibold text-[#292524]">
+                  {formatDate(detailOrder.expectedDeliveryDate)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[#78716C]">Status</p>
+                <p className="mt-0.5 font-semibold text-[#8B4513]">{detailOrder.status}</p>
+              </div>
+              <div>
+                <p className="text-[#78716C]">Total Value</p>
+                <p className="mt-0.5 font-bold text-[#292524]">
+                  {formatCurrency(detailOrder.totalAmount)}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#78716C] mb-2">
+                Ordered Kottravai Products
+              </h4>
+              <div className="divide-y divide-[#E3D8C8] border border-[#E3D8C8] rounded-2xl overflow-hidden bg-white">
+                {(detailOrder.items || []).map((item, idx) => {
+                  const prod = resolveItemProduct(item);
+                  return (
+                    <div key={idx} className="p-3 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={getProductImage(prod)}
+                          alt={item.productName}
+                          onError={handleImageError()}
+                          className="w-11 h-11 rounded-xl object-cover border border-[#E3D8C8] shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[#292524] truncate">
+                            {item.productName}
+                          </p>
+                          <p className="text-xs text-[#78716C]">
+                            {item.quantity} {item.unit} × {formatCurrency(item.unitPrice)}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="text-sm font-bold text-[#292524] shrink-0">
+                        {formatCurrency(item.subtotal)}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#78716C] mb-2">
+                Linked Craft Production Tracking
+              </h4>
+              {detailLinkedPlans.length === 0 ? (
+                <p className="text-xs text-[#78716C] bg-[#F0E9DC]/50 border border-[#E3D8C8] rounded-xl p-3">
+                  No production batch linked to this order yet. Create one in Production Management.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {detailLinkedPlans.map((plan) => {
+                    const pct = Math.min(
+                      100,
+                      Math.round(((plan.completedQuantity || 0) / (plan.plannedQuantity || 1)) * 100)
+                    );
+                    return (
+                      <div
+                        key={plan._id}
+                        className="p-3 rounded-xl bg-[#F0E9DC]/60 border border-[#E3D8C8] space-y-2"
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-[#292524]">
+                            {plan.planNumber} · {plan.product?.name}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-[#FFFCF5] border border-[#E3D8C8] text-[#8B4513] font-medium">
+                            {plan.status}
+                          </span>
+                        </div>
+                        <div className="w-full h-2 rounded-full bg-[#E3D8C8] overflow-hidden">
+                          <div
+                            className="h-full bg-[#52796F] rounded-full"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <p className="text-[11px] text-[#78716C]">
+                          {plan.completedQuantity}/{plan.plannedQuantity} completed ({pct}%) · Target{' '}
+                          {formatDate(plan.targetDate)}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setDetailOrder(null)}>
+                Close
+              </Button>
+              <Button
+                onClick={() => {
+                  const target = detailOrder;
+                  setDetailOrder(null);
+                  setInvoiceOrder(target);
+                }}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                Open Invoice
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Update Order & Payment Status Modal */}
       <Modal
         isOpen={Boolean(statusModalOrder)}
         onClose={() => setStatusModalOrder(null)}
-        title={`Update Status — ${statusModalOrder?.orderNumber || ''}`}
+        title={`Update ${statusModalOrder?.orderNumber || 'Order'} Status`}
         size="sm"
       >
         <form onSubmit={handleStatusUpdate} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-[#111827]">Order Status</label>
+            <label className="block text-xs font-medium text-[#78716C] mb-1">Order Stage</label>
             <select
               value={nextStatus}
               onChange={(e) => setNextStatus(e.target.value)}
-              className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              className={inputClass}
             >
               {ORDER_STATUSES.map((st) => (
                 <option key={st} value={st}>
@@ -734,13 +1024,14 @@ export default function Orders() {
               ))}
             </select>
           </div>
-
           <div>
-            <label className="block text-sm font-medium text-[#111827]">Payment Status</label>
+            <label className="block text-xs font-medium text-[#78716C] mb-1">
+              Payment Status
+            </label>
             <select
               value={nextPaymentStatus}
               onChange={(e) => setNextPaymentStatus(e.target.value)}
-              className="mt-1 w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              className={inputClass}
             >
               {PAYMENT_STATUSES.map((ps) => (
                 <option key={ps} value={ps}>
@@ -749,79 +1040,79 @@ export default function Orders() {
               ))}
             </select>
           </div>
-
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={() => setStatusModalOrder(null)}>
               Cancel
             </Button>
             <Button type="submit" loading={updatingStatus}>
-              Update
+              Save Status
             </Button>
           </div>
         </form>
       </Modal>
 
+      {/* Invoice Preview & Print Modal */}
       <Modal
         isOpen={Boolean(invoiceOrder)}
         onClose={() => setInvoiceOrder(null)}
-        title={`Invoice — ${invoiceOrder?.orderNumber || ''}`}
+        title={`Kottravai Invoice ${invoiceOrder?.orderNumber || ''}`}
         size="lg"
       >
         {invoiceOrder && (
           <div className="space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-4">
+            <div className="border-b border-[#E3D8C8] pb-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div>
-                <h3 className="text-lg font-bold text-[#111827]">ArtisanERP Cluster</h3>
-                <p className="text-xs text-[#6B7280]">Village Artisan Production & Export Unit</p>
+                <h3 className="text-lg font-bold text-[#8B4513]">Kottravai — ArtisanERP</h3>
+                <p className="text-xs text-[#78716C]">
+                  Revival of Heritage · Handcrafted Cluster Invoice (Demo Record)
+                </p>
               </div>
               <div className="text-sm sm:text-right">
-                <p className="font-semibold text-[#111827]">{invoiceOrder.orderNumber}</p>
-                <p className="text-xs text-[#6B7280]">
-                  Order Date: {formatDate(invoiceOrder.orderDate)}
-                </p>
-                <p className="text-xs text-[#6B7280]">
-                  Expected Delivery: {formatDate(invoiceOrder.expectedDeliveryDate)}
+                <p className="font-bold text-[#292524]">{invoiceOrder.orderNumber}</p>
+                <p className="text-xs text-[#78716C]">Date: {formatDate(invoiceOrder.orderDate)}</p>
+                <p className="text-xs text-[#78716C]">
+                  Delivery Due: {formatDate(invoiceOrder.expectedDeliveryDate)}
                 </p>
               </div>
             </div>
 
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 text-sm">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-                Bill To
-              </p>
-              <p className="mt-1 font-semibold text-[#111827]">{invoiceOrder.customer?.name}</p>
-              <p className="text-xs text-[#6B7280]">
-                {invoiceOrder.customer?.phone}
-                {invoiceOrder.customer?.email ? ` • ${invoiceOrder.customer.email}` : ''}
-              </p>
-              {invoiceOrder.customer?.address && (
-                <p className="text-xs text-[#6B7280] mt-0.5">{invoiceOrder.customer.address}</p>
-              )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+              <div className="bg-[#F0E9DC]/60 border border-[#E3D8C8] rounded-xl p-3">
+                <p className="text-xs font-semibold uppercase text-[#78716C]">Billed To</p>
+                <p className="font-semibold text-[#292524] mt-1">{invoiceOrder.customer?.name}</p>
+                <p className="text-xs text-[#78716C]">{invoiceOrder.customer?.phone}</p>
+                <p className="text-xs text-[#78716C]">{invoiceOrder.customer?.email}</p>
+              </div>
+              <div className="bg-[#F0E9DC]/60 border border-[#E3D8C8] rounded-xl p-3">
+                <p className="text-xs font-semibold uppercase text-[#78716C]">Order Status</p>
+                <p className="text-sm font-semibold text-[#292524] mt-1">
+                  Stage: {invoiceOrder.status}
+                </p>
+                <p className="text-xs text-[#78716C]">Payment: {invoiceOrder.paymentStatus}</p>
+              </div>
             </div>
 
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase text-[#6B7280]">
+            <div className="overflow-x-auto border border-[#E3D8C8] rounded-2xl">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-[#F0E9DC] text-xs uppercase text-[#78716C] border-b border-[#E3D8C8]">
                   <tr>
-                    <th className="px-4 py-2.5">Product</th>
-                    <th className="px-4 py-2.5 text-right">Qty</th>
-                    <th className="px-4 py-2.5 text-right">Unit Price</th>
-                    <th className="px-4 py-2.5 text-right">Subtotal</th>
+                    <th className="px-3 py-2">Product</th>
+                    <th className="px-3 py-2 text-right">Qty</th>
+                    <th className="px-3 py-2 text-right">Unit Price</th>
+                    <th className="px-3 py-2 text-right">Subtotal</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {invoiceOrder.items?.map((item, index) => (
-                    <tr key={index}>
-                      <td className="px-4 py-2.5 font-medium text-[#111827]">
-                        {item.productName}
-                      </td>
-                      <td className="px-4 py-2.5 text-right text-[#6B7280]">
+                <tbody className="divide-y divide-[#E3D8C8]">
+                  {(invoiceOrder.items || []).map((item, idx) => (
+                    <tr key={idx}>
+                      <td className="px-3 py-2 font-medium text-[#292524]">{item.productName}</td>
+                      <td className="px-3 py-2 text-right text-[#78716C]">
                         {item.quantity} {item.unit}
                       </td>
-                      <td className="px-4 py-2.5 text-right text-[#6B7280]">
+                      <td className="px-3 py-2 text-right text-[#78716C]">
                         {formatCurrency(item.unitPrice)}
                       </td>
-                      <td className="px-4 py-2.5 text-right font-semibold text-[#111827]">
+                      <td className="px-3 py-2 text-right font-semibold text-[#292524]">
                         {formatCurrency(item.subtotal)}
                       </td>
                     </tr>
@@ -830,20 +1121,11 @@ export default function Orders() {
               </table>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-200">
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-[#6B7280]">Status:</span>
-                <span className="font-semibold text-[#111827]">{invoiceOrder.status}</span>
-                <span className="text-slate-300">•</span>
-                <span className="text-[#6B7280]">Payment:</span>
-                <span className="font-semibold text-[#111827]">{invoiceOrder.paymentStatus}</span>
-              </div>
-              <div className="text-right">
-                <span className="text-sm text-[#6B7280] mr-2">Total Amount:</span>
-                <span className="text-xl font-bold text-[#111827]">
-                  {formatCurrency(invoiceOrder.totalAmount)}
-                </span>
-              </div>
+            <div className="flex items-center justify-between pt-2 border-t border-[#E3D8C8]">
+              <p className="text-xs text-[#78716C]">{invoiceOrder.notes || 'Thank you for supporting rural women artisans.'}</p>
+              <p className="text-lg font-bold text-[#8B4513]">
+                Total: {formatCurrency(invoiceOrder.totalAmount)}
+              </p>
             </div>
 
             <div className="flex justify-end gap-2 print:hidden">
