@@ -65,10 +65,31 @@ app.use((req, res, next) => {
   next();
 });
 
+
+const allowedOrigins = [
+  "http://localhost:5173",
+  "https://isai-hackathon.vercel.app"
+];
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
-    credentials: true,
+    origin: (origin, callback) => {
+      // Allow production, localhost and Vercel preview deployments
+      const isVercelPreview =
+        origin &&
+        /^https:\/\/isai-hackathon-[a-z0-9-]+-dharunrajas-projects\.vercel\.app$/.test(origin);
+
+      if (
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        isVercelPreview
+      ) {
+        callback(null, true);
+      } else {
+        callback(new Error("Not allowed by CORS"));
+      }
+    },
+    credentials: true
   })
 );
 app.use(express.json({ limit: '2mb' }));
