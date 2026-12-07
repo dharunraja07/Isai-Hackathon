@@ -18,6 +18,7 @@ import Production from './pages/production/Production';
 import Quality from './pages/quality/Quality';
 import Reports from './pages/reports/Reports';
 import Settings from './pages/settings/Settings';
+import NotFound from './pages/NotFound';
 import ProtectedRoute from './routes/ProtectedRoute';
 
 function App() {
@@ -165,7 +166,7 @@ function App() {
           />
 
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>
