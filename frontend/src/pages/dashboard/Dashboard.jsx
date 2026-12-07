@@ -117,13 +117,6 @@ export default function Dashboard() {
               >
                 Update My Work
               </Link>
-              <Link
-                to="/ai-assistant"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium border border-[#E3D8C8] bg-[#F0E9DC] text-[#292524] hover:border-[#D4A373] transition"
-              >
-                <Sparkles className="w-4 h-4 text-[#8B4513]" />
-                AI Helper
-              </Link>
             </div>
           </div>
 

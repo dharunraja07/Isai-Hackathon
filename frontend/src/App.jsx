@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import GlobalChatbot from './components/layout/GlobalChatbot';
 import AiAssistant from './pages/ai-assistant/AiAssistant';
 import Artisans from './pages/artisans/Artisans';
 import Attendance from './pages/attendance/Attendance';
@@ -23,6 +24,7 @@ function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <GlobalChatbot />
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
@@ -138,7 +140,7 @@ function App() {
           <Route
             path="/ai-assistant"
             element={
-              <ProtectedRoute allowedRoles={['Admin', 'Manager', 'Artisan']}>
+              <ProtectedRoute allowedRoles={['Admin', 'Manager']}>
                 <AiAssistant />
               </ProtectedRoute>
             }

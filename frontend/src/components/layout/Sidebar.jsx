@@ -82,7 +82,7 @@ const MENU_GROUPS = [
         label: 'AI Insights',
         to: '/ai-assistant',
         icon: Sparkles,
-        roles: ['Admin', 'Manager', 'Artisan'],
+        roles: ['Admin', 'Manager'],
       },
       { label: 'Reports', to: '/reports', icon: FileBarChart2, roles: ['Admin', 'Manager'] },
       { label: 'Users & Access', to: '/users', icon: ShieldCheck, roles: ['Admin'] },

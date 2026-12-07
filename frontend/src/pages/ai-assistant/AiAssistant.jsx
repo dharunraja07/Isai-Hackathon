@@ -10,12 +10,9 @@ import {
   AlertCircle,
   AlertTriangle,
   BarChart3,
-  Bot,
   Boxes,
   CheckCircle2,
   Clock,
-  Send,
-  Sparkles,
   TrendingUp,
   UserCheck,
 } from 'lucide-react';
@@ -24,26 +21,11 @@ import { Bar } from 'react-chartjs-2';
 import Button from '../../components/common/Button';
 import Loader from '../../components/common/Loader';
 import MainLayout from '../../components/layout/MainLayout';
-import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { getProductImage, handleImageError } from '../../utils/productImages';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
-
-const ADMIN_PROMPTS = [
-  'Which materials are running low?',
-  'How many orders are delayed?',
-  'Which production plans are incomplete?',
-  'How much payment is pending?',
-  'Which artisans have the highest completed production?',
-  'What is the total monthly sales amount?',
-];
-
-const ARTISAN_PROMPTS = [
-  'What work assignments do I have?',
-  'How much payment is pending for me?',
-];
 
 const RISK_BADGE = {
   Critical: 'bg-[#DC2626]/15 text-[#DC2626]',
@@ -52,25 +34,10 @@ const RISK_BADGE = {
 };
 
 export default function AiAssistant() {
-  const { user } = useAuth();
-  const isArtisan = user?.role === 'Artisan';
-
-  const [activeTab, setActiveTab] = useState('chat');
-
-  const [messages, setMessages] = useState([
-    {
-      role: 'assistant',
-      text: isArtisan
-        ? 'Namaste! Ask me about your assigned Kottravai craft batches, attendance, or pending wage payouts.'
-        : 'Namaste! Ask Kottravai AI about low-stock coconut shells/wax, delayed orders, production completion predictions, or artisan output.',
-      source: 'system',
-    },
-  ]);
-  const [question, setQuestion] = useState('');
-  const [asking, setAsking] = useState(false);
+  const [activeTab, setActiveTab] = useState('inventory');
 
   const [invForecast, setInvForecast] = useState(null);
-  const [invLoading, setInvLoading] = useState(false);
+  const [invLoading, setInvLoading] = useState(true);
   const [invError, setInvError] = useState('');
 
   const [demForecast, setDemForecast] = useState(null);
@@ -91,7 +58,7 @@ export default function AiAssistant() {
   const [approveFeedback, setApproveFeedback] = useState({ type: '', text: '' });
 
   useEffect(() => {
-    if (isArtisan || activeTab !== 'inventory' || invForecast) return;
+    if (activeTab !== 'inventory' || invForecast) return;
     let ignore = false;
     api
       .get('/ai/inventory-forecast')
@@ -107,10 +74,10 @@ export default function AiAssistant() {
     return () => {
       ignore = true;
     };
-  }, [isArtisan, activeTab, invForecast]);
+  }, [activeTab, invForecast]);
 
   useEffect(() => {
-    if (isArtisan || activeTab !== 'demand' || demForecast) return;
+    if (activeTab !== 'demand' || demForecast) return;
     let ignore = false;
     api
       .get('/ai/demand-forecast')
@@ -126,10 +93,10 @@ export default function AiAssistant() {
     return () => {
       ignore = true;
     };
-  }, [isArtisan, activeTab, demForecast]);
+  }, [activeTab, demForecast]);
 
   useEffect(() => {
-    if (isArtisan || activeTab !== 'delays') return;
+    if (activeTab !== 'delays') return;
     let ignore = false;
     api
       .get('/productions', { params: { limit: 50 } })
@@ -143,10 +110,10 @@ export default function AiAssistant() {
     return () => {
       ignore = true;
     };
-  }, [isArtisan, activeTab]);
+  }, [activeTab]);
 
   useEffect(() => {
-    if (isArtisan || activeTab !== 'recommendations') return;
+    if (activeTab !== 'recommendations') return;
     let ignore = false;
     api
       .get('/productions', { params: { limit: 50 } })
@@ -162,10 +129,10 @@ export default function AiAssistant() {
     return () => {
       ignore = true;
     };
-  }, [isArtisan, activeTab, selectedPlanId]);
+  }, [activeTab, selectedPlanId]);
 
   useEffect(() => {
-    if (isArtisan || activeTab !== 'recommendations' || !selectedPlanId) return;
+    if (activeTab !== 'recommendations' || !selectedPlanId) return;
     let ignore = false;
     api
       .get('/ai/artisan-recommendations', { params: { productionId: selectedPlanId } })
@@ -184,41 +151,7 @@ export default function AiAssistant() {
     return () => {
       ignore = true;
     };
-  }, [isArtisan, activeTab, selectedPlanId]);
-
-  async function sendQuestion(textToAsk) {
-    const trimmed = textToAsk.trim();
-    if (!trimmed || asking) return;
-
-    setMessages((prev) => [...prev, { role: 'user', text: trimmed }]);
-    setQuestion('');
-    setAsking(true);
-
-    try {
-      const res = await api.post('/ai/chat', { question: trimmed });
-      const data = res.data?.data;
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          text: data?.answer || 'No response received.',
-          source: data?.source,
-          note: data?.note,
-        },
-      ]);
-    } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          text: err.response?.data?.message || 'Unable to process your question right now.',
-          source: 'error',
-        },
-      ]);
-    } finally {
-      setAsking(false);
-    }
-  }
+  }, [activeTab, selectedPlanId]);
 
   async function handleApproveAssignment(rec) {
     if (!selectedPlanId) return;
@@ -251,8 +184,6 @@ export default function AiAssistant() {
       setApprovingId('');
     }
   }
-
-  const promptChips = isArtisan ? ARTISAN_PROMPTS : ADMIN_PROMPTS;
 
   const demandChartData = demForecast
     ? {
@@ -287,132 +218,44 @@ export default function AiAssistant() {
     'px-3 py-2 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]';
 
   return (
-    <MainLayout title="AI Insights & Assistant">
+    <MainLayout title="AI Insights">
       <div className="space-y-5">
-        {!isArtisan && (
-          <div className="w-full overflow-x-auto no-scrollbar">
-            <div className="inline-flex min-w-max rounded-2xl border border-[#E3D8C8] bg-[#F0E9DC] p-1 gap-1">
-              {[
-                { id: 'chat', label: 'AI Assistant', icon: Bot },
-                { id: 'inventory', label: 'Material Forecast', icon: Boxes },
-                { id: 'demand', label: 'Demand Forecast', icon: TrendingUp },
-                { id: 'delays', label: 'Delays & ETA', icon: Clock },
-                { id: 'recommendations', label: 'Artisan Match', icon: UserCheck },
-              ].map((tab) => {
-                const Icon = tab.icon;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      if (tab.id === 'inventory' && !invForecast) setInvLoading(true);
-                      if (tab.id === 'demand' && !demForecast) setDemLoading(true);
-                      if (tab.id === 'delays' && delayPlans.length === 0) setDelayLoading(true);
-                      if (tab.id === 'recommendations' && !recData) setRecLoading(true);
-                      setActiveTab(tab.id);
-                    }}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
-                      activeTab === tab.id
-                        ? 'bg-[#8B4513] text-white shadow-sm'
-                        : 'text-[#78716C] hover:text-[#292524]'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+        <div className="w-full overflow-x-auto no-scrollbar">
+          <div className="inline-flex min-w-max rounded-2xl border border-[#E3D8C8] bg-[#F0E9DC] p-1 gap-1">
+            {[
+              { id: 'inventory', label: 'Material Forecast', icon: Boxes },
+              { id: 'demand', label: 'Demand Forecast', icon: TrendingUp },
+              { id: 'delays', label: 'Delays & ETA', icon: Clock },
+              { id: 'recommendations', label: 'Artisan Match', icon: UserCheck },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    if (tab.id === 'inventory' && !invForecast) setInvLoading(true);
+                    if (tab.id === 'demand' && !demForecast) setDemLoading(true);
+                    if (tab.id === 'delays' && delayPlans.length === 0) setDelayLoading(true);
+                    if (tab.id === 'recommendations' && !recData) setRecLoading(true);
+                    setActiveTab(tab.id);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                    activeTab === tab.id
+                      ? 'bg-[#8B4513] text-white shadow-sm'
+                      : 'text-[#78716C] hover:text-[#292524]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
-        )}
+        </div>
 
-        {/* Tab 1: Chat */}
-        {activeTab === 'chat' && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <div className="lg:col-span-2 bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-sm flex flex-col h-[440px] sm:h-[520px]">
-              <div className="px-5 py-4 border-b border-[#E3D8C8] flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-[#8B4513]/10 text-[#8B4513] flex items-center justify-center">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-bold text-[#292524]">Kottravai Intelligence</h2>
-                    <p className="text-xs text-[#78716C]">
-                      Real-time Q&A grounded on MongoDB & Python FastAPI
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-5 space-y-3">
-                {messages.map((msg, idx) => (
-                  <div
-                    key={idx}
-                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                  >
-                    <div
-                      className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-                        msg.role === 'user'
-                          ? 'bg-[#8B4513] text-white'
-                          : 'bg-[#F0E9DC] text-[#292524] border border-[#E3D8C8]'
-                      }`}
-                    >
-                      <p className="whitespace-pre-wrap">{msg.text}</p>
-                      {msg.note && (
-                        <p className="mt-1 text-[11px] opacity-75">{msg.note}</p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-                {asking && (
-                  <div className="text-xs text-[#78716C] italic">Analyzing cluster metrics...</div>
-                )}
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  sendQuestion(question);
-                }}
-                className="p-3.5 border-t border-[#E3D8C8] flex items-center gap-2"
-              >
-                <input
-                  type="text"
-                  value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
-                  placeholder="Ask about coconut shells, orders, wages, or delays..."
-                  className="flex-1 px-3.5 py-2 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]"
-                />
-                <Button type="submit" loading={asking}>
-                  <Send className="w-4 h-4" />
-                  Ask
-                </Button>
-              </form>
-            </div>
-
-            <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 shadow-sm space-y-3">
-              <h3 className="text-sm font-bold text-[#292524]">Suggested ERP Queries</h3>
-              <p className="text-xs text-[#78716C]">
-                Click any prompt to query live Kottravai demo records:
-              </p>
-              <div className="space-y-2">
-                {promptChips.map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    onClick={() => sendQuestion(chip)}
-                    className="w-full text-left px-3.5 py-2.5 rounded-xl bg-[#F0E9DC]/70 border border-[#E3D8C8] text-xs font-medium text-[#292524] hover:border-[#8B4513] hover:text-[#8B4513] transition cursor-pointer"
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Tab 2: Inventory Forecast */}
-        {!isArtisan && activeTab === 'inventory' && (
+        {/* Tab 1: Inventory Forecast */}
+        {activeTab === 'inventory' && (
           <div className="space-y-4">
             {invLoading ? (
               <Loader label="Running raw material consumption forecast..." />
@@ -566,8 +409,8 @@ export default function AiAssistant() {
           </div>
         )}
 
-        {/* Tab 3: Demand Forecast */}
-        {!isArtisan && activeTab === 'demand' && (
+        {/* Tab 2: Demand Forecast */}
+        {activeTab === 'demand' && (
           <div className="space-y-4">
             {demLoading ? (
               <Loader label="Forecasting Kottravai order demand..." />
@@ -620,8 +463,8 @@ export default function AiAssistant() {
           </div>
         )}
 
-        {/* Tab 4: Production Delay Detection & Order Completion Predictions */}
-        {!isArtisan && activeTab === 'delays' && (
+        {/* Tab 3: Production Delay Detection & Order Completion Predictions */}
+        {activeTab === 'delays' && (
           <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
               <div>
@@ -708,8 +551,8 @@ export default function AiAssistant() {
           </div>
         )}
 
-        {/* Tab 5: Artisan Workload Recommendations */}
-        {!isArtisan && activeTab === 'recommendations' && (
+        {/* Tab 4: Artisan Workload Recommendations */}
+        {activeTab === 'recommendations' && (
           <div className="space-y-4">
             {approveFeedback.text && (
               <div
