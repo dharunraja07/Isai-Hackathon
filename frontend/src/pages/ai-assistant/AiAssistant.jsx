@@ -423,117 +423,144 @@ export default function AiAssistant() {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm">
-                    <p className="text-xs text-[#78716C]">Critical Shortages</p>
-                    <p className="mt-1 text-2xl font-bold text-[#DC2626]">
-                      {invForecast?.summary?.critical ?? 0}
-                    </p>
-                  </div>
-                  <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm">
-                    <p className="text-xs text-[#78716C]">Reorder Warnings</p>
-                    <p className="mt-1 text-2xl font-bold text-[#D97706]">
-                      {invForecast?.summary?.warning ?? 0}
-                    </p>
-                  </div>
-                  <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm">
-                    <p className="text-xs text-[#78716C]">Healthy Materials</p>
-                    <p className="mt-1 text-2xl font-bold text-[#52796F]">
-                      {invForecast?.summary?.healthy ?? 0}
-                    </p>
-                  </div>
-                </div>
+                {(() => {
+                  const predictions = invForecast?.predictions || invForecast?.forecasts || [];
+                  const criticalCount =
+                    invForecast?.summary?.critical ??
+                    predictions.filter((p) => p.risk_level === 'Critical').length;
+                  const warningCount =
+                    invForecast?.summary?.warning ??
+                    predictions.filter((p) => p.risk_level === 'Warning').length;
+                  const healthyCount =
+                    invForecast?.summary?.healthy ??
+                    predictions.filter((p) => p.risk_level === 'Healthy').length;
 
-                <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-sm overflow-hidden">
-                  <div className="md:hidden divide-y divide-[#E3D8C8]">
-                    {(invForecast?.forecasts || []).map((f) => (
-                      <div key={f.material_id} className="p-4 space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="font-semibold text-sm text-[#292524] truncate">{f.name}</p>
-                            <p className="text-xs text-[#78716C]">
-                              Burn: {f.avg_daily_consumption} {f.unit}/day
-                            </p>
-                          </div>
-                          <span
-                            className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
-                              RISK_BADGE[f.risk_level] || 'bg-[#F0E9DC] text-[#78716C]'
-                            }`}
-                          >
-                            {f.risk_level}
-                          </span>
+                  return (
+                    <>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm">
+                          <p className="text-xs text-[#78716C]">Critical Shortages</p>
+                          <p className="mt-1 text-2xl font-bold text-[#DC2626]">{criticalCount}</p>
                         </div>
-                        <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#F0E9DC]/70 border border-[#E3D8C8] p-2.5 text-xs">
-                          <div>
-                            <p className="text-[#78716C]">Available</p>
-                            <p className="font-bold text-[#292524]">
-                              {f.available_stock} {f.unit}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-[#78716C]">Stockout</p>
-                            <p className="font-semibold text-[#292524]">
-                              {f.days_remaining != null ? `${f.days_remaining}d` : 'Stable'}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-[#78716C]">Reorder</p>
-                            <p className="font-bold text-[#8B4513]">
-                              {f.recommended_reorder_qty > 0
-                                ? `+${f.recommended_reorder_qty}`
-                                : 'OK'}
-                            </p>
-                          </div>
+                        <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm">
+                          <p className="text-xs text-[#78716C]">Reorder Warnings</p>
+                          <p className="mt-1 text-2xl font-bold text-[#D97706]">{warningCount}</p>
+                        </div>
+                        <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm">
+                          <p className="text-xs text-[#78716C]">Healthy Materials</p>
+                          <p className="mt-1 text-2xl font-bold text-[#52796F]">{healthyCount}</p>
                         </div>
                       </div>
-                    ))}
-                  </div>
 
-                  <div className="hidden md:block overflow-x-auto">
-                    <table className="w-full text-sm text-left">
-                      <thead className="bg-[#F0E9DC] text-xs font-semibold uppercase tracking-wider text-[#78716C] border-b border-[#E3D8C8]">
-                        <tr>
-                          <th className="px-4 py-3">Raw Material</th>
-                          <th className="px-4 py-3">Available</th>
-                          <th className="px-4 py-3">Daily Burn</th>
-                          <th className="px-4 py-3">Days Until Stockout</th>
-                          <th className="px-4 py-3">Risk Level</th>
-                          <th className="px-4 py-3">Recommended Reorder</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#E3D8C8]">
-                        {(invForecast?.forecasts || []).map((f) => (
-                          <tr key={f.material_id} className="hover:bg-[#F0E9DC]/40">
-                            <td className="px-4 py-3 font-semibold text-[#292524]">{f.name}</td>
-                            <td className="px-4 py-3 text-xs text-[#292524]">
-                              {f.available_stock} {f.unit}
-                            </td>
-                            <td className="px-4 py-3 text-xs text-[#78716C]">
-                              {f.avg_daily_consumption} {f.unit}/day
-                            </td>
-                            <td className="px-4 py-3 text-xs font-semibold text-[#292524]">
-                              {f.days_remaining != null ? `${f.days_remaining} days` : 'Stable'}
-                            </td>
-                            <td className="px-4 py-3">
-                              <span
-                                className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                                  RISK_BADGE[f.risk_level] || 'bg-[#F0E9DC] text-[#78716C]'
-                                }`}
-                              >
-                                {f.risk_level}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-xs text-[#8B4513] font-semibold">
-                              {f.recommended_reorder_qty > 0
-                                ? `+${f.recommended_reorder_qty} ${f.unit}`
-                                : 'No action needed'}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                      <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-sm overflow-hidden">
+                        <div className="md:hidden divide-y divide-[#E3D8C8]">
+                          {predictions.map((f) => {
+                            const dailyBurn = f.effective_daily_usage ?? f.avg_daily_consumption ?? 0;
+                            const daysLeft = f.estimated_days_until_depletion ?? f.days_remaining;
+                            const reorderQty =
+                              f.suggested_reorder_quantity ?? f.recommended_reorder_qty ?? 0;
+                            return (
+                              <div key={f.material_id} className="p-4 space-y-2">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="font-semibold text-sm text-[#292524] truncate">
+                                      {f.name}
+                                    </p>
+                                    <p className="text-xs text-[#78716C]">
+                                      Burn: {dailyBurn} {f.unit}/day
+                                    </p>
+                                  </div>
+                                  <span
+                                    className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                                      RISK_BADGE[f.risk_level] || 'bg-[#F0E9DC] text-[#78716C]'
+                                    }`}
+                                  >
+                                    {f.risk_level}
+                                  </span>
+                                </div>
+                                <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#F0E9DC]/70 border border-[#E3D8C8] p-2.5 text-xs">
+                                  <div>
+                                    <p className="text-[#78716C]">Available</p>
+                                    <p className="font-bold text-[#292524]">
+                                      {f.available_stock} {f.unit}
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p className="text-[#78716C]">Stockout</p>
+                                    <p className="font-semibold text-[#292524]">
+                                      {daysLeft != null ? `${daysLeft}d` : 'Stable'}
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p className="text-[#78716C]">Reorder</p>
+                                    <p className="font-bold text-[#8B4513]">
+                                      {reorderQty > 0 ? `+${reorderQty}` : 'OK'}
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="hidden md:block overflow-x-auto">
+                          <table className="w-full text-sm text-left">
+                            <thead className="bg-[#F0E9DC] text-xs font-semibold uppercase tracking-wider text-[#78716C] border-b border-[#E3D8C8]">
+                              <tr>
+                                <th className="px-4 py-3">Raw Material</th>
+                                <th className="px-4 py-3">Available</th>
+                                <th className="px-4 py-3">Daily Burn</th>
+                                <th className="px-4 py-3">Days Until Stockout</th>
+                                <th className="px-4 py-3">Risk Level</th>
+                                <th className="px-4 py-3">Recommended Reorder</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#E3D8C8]">
+                              {predictions.map((f) => {
+                                const dailyBurn =
+                                  f.effective_daily_usage ?? f.avg_daily_consumption ?? 0;
+                                const daysLeft =
+                                  f.estimated_days_until_depletion ?? f.days_remaining;
+                                const reorderQty =
+                                  f.suggested_reorder_quantity ?? f.recommended_reorder_qty ?? 0;
+                                return (
+                                  <tr key={f.material_id} className="hover:bg-[#F0E9DC]/40">
+                                    <td className="px-4 py-3 font-semibold text-[#292524]">
+                                      {f.name}
+                                    </td>
+                                    <td className="px-4 py-3 text-xs text-[#292524]">
+                                      {f.available_stock} {f.unit}
+                                    </td>
+                                    <td className="px-4 py-3 text-xs text-[#78716C]">
+                                      {dailyBurn} {f.unit}/day
+                                    </td>
+                                    <td className="px-4 py-3 text-xs font-semibold text-[#292524]">
+                                      {daysLeft != null ? `${daysLeft} days` : 'Stable'}
+                                    </td>
+                                    <td className="px-4 py-3">
+                                      <span
+                                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                                          RISK_BADGE[f.risk_level] || 'bg-[#F0E9DC] text-[#78716C]'
+                                        }`}
+                                      >
+                                        {f.risk_level}
+                                      </span>
+                                    </td>
+                                    <td className="px-4 py-3 text-xs text-[#8B4513] font-semibold">
+                                      {reorderQty > 0
+                                        ? `+${reorderQty} ${f.unit}`
+                                        : 'No action needed'}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
               </>
             )}
           </div>
@@ -736,6 +763,12 @@ export default function AiAssistant() {
               <div className="bg-[#FFFCF5] border border-[#DC2626]/30 rounded-2xl p-5 text-sm text-[#DC2626]">
                 {recError}
               </div>
+            ) : (recData?.recommendations || []).length === 0 ? (
+              <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-6 text-center text-sm text-[#78716C]">
+                {recData?.production?.unassignedQuantity === 0
+                  ? `All ${recData.production.plannedQuantity} planned units for ${recData.production.planNumber} are already assigned.`
+                  : 'No active artisans available to recommend for this production plan.'}
+              </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {(recData?.recommendations || []).map((rec) => (
@@ -753,7 +786,9 @@ export default function AiAssistant() {
                       <p className="text-xs text-[#78716C] mt-1">
                         Suggested Batch: <strong>{rec.recommended_quantity} units</strong>
                       </p>
-                      <p className="text-xs text-[#78716C] mt-1">{rec.rationale}</p>
+                      <p className="text-xs text-[#78716C] mt-1">
+                        {rec.rationale || (rec.reasons || []).join(' • ')}
+                      </p>
                     </div>
                     <Button
                       size="sm"

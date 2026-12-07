@@ -92,7 +92,7 @@ export async function getDashboardOverview(req, res, next) {
       Order.countDocuments({ status: { $in: ['Completed', 'Delivered', 'Shipped'] } }),
       Customer.countDocuments(),
       Artisan.countDocuments({ isActive: true }),
-      Production.countDocuments({ status: { $ne: 'Completed' } }),
+      Production.countDocuments({ status: { $nin: ['Completed', 'Cancelled'] } }),
       RawMaterial.aggregate([
         {
           $group: {
@@ -118,6 +118,7 @@ export async function getDashboardOverview(req, res, next) {
         { $group: { _id: null, totalRevenue: { $sum: '$totalAmount' } } },
       ]),
       Production.aggregate([
+        { $match: { status: { $ne: 'Cancelled' } } },
         {
           $group: {
             _id: null,
@@ -206,8 +207,9 @@ export async function getSalesAnalytics(req, res, next) {
             orderCount: { $sum: 1 },
           },
         },
-        { $sort: { '_id.year': 1, '_id.month': 1 } },
+        { $sort: { '_id.year': -1, '_id.month': -1 } },
         { $limit: 12 },
+        { $sort: { '_id.year': 1, '_id.month': 1 } },
       ]),
       Order.aggregate([
         {
@@ -292,7 +294,11 @@ export async function getProductionAnalytics(req, res, next) {
             _id: null,
             accepted: { $sum: '$acceptedQuantity' },
             rejected: { $sum: '$rejectedQuantity' },
-            inspected: { $sum: '$inspectedQuantity' },
+            inspected: {
+              $sum: {
+                $cond: [{ $ne: ['$inspectionType', 'Rework'] }, '$inspectedQuantity', 0],
+              },
+            },
           },
         },
       ]),

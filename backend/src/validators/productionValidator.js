@@ -1,5 +1,5 @@
 import { PRODUCTION_STATUSES } from '../models/Production.js';
-import { isValidObjectId } from '../utils/apiHelpers.js';
+import { isSameOrAfterUtcDay, isValidObjectId } from '../utils/apiHelpers.js';
 
 export function validateProductionInput(body = {}) {
   const errors = [];
@@ -23,6 +23,8 @@ export function validateProductionInput(body = {}) {
   }
   if (!expectedEndDate || Number.isNaN(expectedEndDate.getTime())) {
     errors.push('A valid expected end date is required.');
+  } else if (!Number.isNaN(startDate.getTime()) && !isSameOrAfterUtcDay(expectedEndDate, startDate)) {
+    errors.push('Expected end date cannot be earlier than start date.');
   }
 
   return {

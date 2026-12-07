@@ -1,6 +1,7 @@
 import Customer from '../models/Customer.js';
 import Order, { ORDER_STATUSES, PAYMENT_STATUSES } from '../models/Order.js';
 import Product from '../models/Product.js';
+import Production from '../models/Production.js';
 import {
   buildPaginationMeta,
   escapeRegex,
@@ -221,6 +222,14 @@ export async function updateOrder(req, res, next) {
       });
     }
 
+    if (['Cancelled', 'Delivered', 'Completed', 'Shipped'].includes(order.status)) {
+      return res.status(400).json({
+        success: false,
+        message: `Orders in '${order.status}' status cannot be edited.`,
+        data: null,
+      });
+    }
+
     const validation = validateOrderInput(req.body, { isUpdate: true });
     if (!validation.isValid) {
       return res.status(400).json({
@@ -228,6 +237,21 @@ export async function updateOrder(req, res, next) {
         message: validation.errors.join(' '),
         data: null,
       });
+    }
+
+    if (req.body.items !== undefined || req.body.customer !== undefined) {
+      const hasActiveProduction = await Production.exists({
+        order: order._id,
+        status: { $ne: 'Cancelled' },
+      });
+      if (hasActiveProduction) {
+        return res.status(409).json({
+          success: false,
+          message:
+            'Cannot change customer or order items after a production plan has been created for this order.',
+          data: null,
+        });
+      }
     }
 
     if (req.body.customer !== undefined) {
@@ -318,6 +342,35 @@ export async function updateOrderStatus(req, res, next) {
       });
     }
 
+    const existingOrder = await Order.findById(req.params.id);
+    if (!existingOrder) {
+      return res.status(404).json({
+        success: false,
+        message: 'Order not found.',
+        data: null,
+      });
+    }
+
+    if (status) {
+      if (['Delivered', 'Cancelled'].includes(existingOrder.status) && status !== existingOrder.status) {
+        return res.status(400).json({
+          success: false,
+          message: `Cannot change order status once it is '${existingOrder.status}'.`,
+          data: null,
+        });
+      }
+      if (
+        ['In Production', 'Quality Check', 'Completed'].includes(existingOrder.status) &&
+        status === 'Pending'
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: `Cannot revert order from '${existingOrder.status}' back to 'Pending'.`,
+          data: null,
+        });
+      }
+    }
+
     const updates = {};
     if (status) updates.status = status;
     if (paymentStatus) updates.paymentStatus = paymentStatus;
@@ -326,14 +379,6 @@ export async function updateOrderStatus(req, res, next) {
       new: true,
       runValidators: true,
     }).populate('customer', 'name phone email customerType address');
-
-    if (!order) {
-      return res.status(404).json({
-        success: false,
-        message: 'Order not found.',
-        data: null,
-      });
-    }
 
     return res.status(200).json({
       success: true,

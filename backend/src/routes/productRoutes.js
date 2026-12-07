@@ -11,9 +11,19 @@ import {
 import { authorizeRoles, protect } from '../middleware/authMiddleware.js';
 
 const router = Router();
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (!ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
+      const err = new Error('Only JPEG, PNG, WEBP, and GIF image files are allowed.');
+      err.statusCode = 400;
+      return cb(err);
+    }
+    return cb(null, true);
+  },
 });
 
 router.use(protect, authorizeRoles('Admin', 'Manager'));

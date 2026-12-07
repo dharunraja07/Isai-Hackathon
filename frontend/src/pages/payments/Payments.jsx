@@ -563,7 +563,10 @@ export default function Payments() {
               type="button"
               variant="secondary"
               size="sm"
-              disabled={!formData.artisan}
+              disabled={
+                !formData.artisan ||
+                (selectedArtisan?.paymentType === 'Piece-rate' && !formData.workAssignment)
+              }
               loading={calculating}
               onClick={handlePreviewCalculation}
             >

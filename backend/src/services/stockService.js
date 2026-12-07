@@ -21,26 +21,30 @@ export async function recordStockIn({
     throw error;
   }
 
-  const current = await RawMaterial.findById(materialId).session(session);
-  if (!current) {
+  const updated = await RawMaterial.findByIdAndUpdate(
+    materialId,
+    { $inc: { availableStock: qty } },
+    { new: true, runValidators: true, session }
+  );
+
+  if (!updated) {
     const error = new Error('Raw material not found.');
     error.statusCode = 404;
     throw error;
   }
 
-  const previousStock = roundQuantity(current.availableStock);
-  const newStock = roundQuantity(previousStock + qty);
+  const newStock = roundQuantity(updated.availableStock);
+  const previousStock = roundQuantity(Math.max(0, newStock - qty));
 
-  const updated = await RawMaterial.findByIdAndUpdate(
-    materialId,
-    { $set: { availableStock: newStock } },
-    { new: true, runValidators: true, session }
-  );
+  if (newStock !== updated.availableStock) {
+    updated.availableStock = newStock;
+    await updated.save(session ? { session } : {});
+  }
 
   const [movement] = await StockMovement.create(
     [
       {
-        material: current._id,
+        material: updated._id,
         movementType: 'IN',
         quantity: qty,
         previousStock,
@@ -156,7 +160,7 @@ export async function recordStockAdjustment({
   const [movement] = await StockMovement.create(
     [
       {
-        material: current._id,
+        material: updated._id,
         movementType: 'ADJUSTMENT',
         quantity: delta,
         previousStock,

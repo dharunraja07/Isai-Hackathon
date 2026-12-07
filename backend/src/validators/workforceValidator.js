@@ -2,7 +2,7 @@ import { ARTISAN_PAYMENT_TYPES } from '../models/Artisan.js';
 import { ATTENDANCE_STATUSES } from '../models/Attendance.js';
 import { REJECTION_POLICIES } from '../models/Payment.js';
 import { INSPECTION_TYPES } from '../models/QualityCheck.js';
-import { isValidObjectId } from '../utils/apiHelpers.js';
+import { isValidObjectId, isValidPhone } from '../utils/apiHelpers.js';
 
 export function validateQualityInput(body = {}) {
   const errors = [];
@@ -60,6 +60,9 @@ export function validateQualityInput(body = {}) {
   if (!Number.isFinite(reworkQuantity) || reworkQuantity < 0 || reworkQuantity > rejectedQuantity) {
     errors.push('Rework quantity must be between 0 and rejected quantity.');
   }
+  if (remarks.length > 500) {
+    errors.push('Remarks cannot exceed 500 characters.');
+  }
   if (Number.isNaN(inspectionDate.getTime())) {
     errors.push('Inspection date is invalid.');
   }
@@ -108,11 +111,14 @@ export function validateArtisanInput(body = {}) {
       : [];
   const user = typeof body.user === 'string' && body.user.trim() ? body.user.trim() : null;
 
-  if (name.length < 2) {
-    errors.push('Artisan name must be at least 2 characters.');
+  if (name.length < 2 || name.length > 100) {
+    errors.push('Artisan name must be between 2 and 100 characters.');
   }
-  if (!phone || phone.length < 7) {
-    errors.push('A valid phone number is required.');
+  if (!isValidPhone(phone)) {
+    errors.push('A valid phone number (at least 7 digits) is required.');
+  }
+  if (address.length > 300) {
+    errors.push('Address cannot exceed 300 characters.');
   }
   if (!ARTISAN_PAYMENT_TYPES.includes(paymentType)) {
     errors.push(`Payment type must be one of: ${ARTISAN_PAYMENT_TYPES.join(', ')}.`);
@@ -214,6 +220,9 @@ export function validatePaymentInput(body = {}) {
   }
   if (dailyWageRate !== undefined && (!Number.isFinite(dailyWageRate) || dailyWageRate < 0)) {
     errors.push('Daily wage rate cannot be negative.');
+  }
+  if (notes.length > 400) {
+    errors.push('Notes cannot exceed 400 characters.');
   }
 
   return {

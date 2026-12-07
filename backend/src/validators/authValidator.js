@@ -8,14 +8,17 @@ export function validateRegisterInput(body = {}) {
   const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
   const requestedRole = typeof body.role === 'string' && body.role.trim() ? body.role.trim() : 'Artisan';
 
-  if (name.length < 2) {
-    errors.push('Name must be at least 2 characters long.');
+  if (name.length < 2 || name.length > 80) {
+    errors.push('Name must be between 2 and 80 characters long.');
   }
   if (!/^\S+@\S+\.\S+$/.test(email)) {
     errors.push('A valid email address is required.');
   }
   if (password.length < 6) {
     errors.push('Password must be at least 6 characters long.');
+  }
+  if (phone && phone.length > 20) {
+    errors.push('Phone number cannot exceed 20 characters.');
   }
   if (!PUBLIC_REGISTRATION_ROLES.includes(requestedRole)) {
     errors.push('Public registration only allows Artisan accounts. Manager accounts must be created by an Admin.');
@@ -36,14 +39,17 @@ export function validateCreateManagerInput(body = {}) {
   const password = typeof body.password === 'string' ? body.password : '';
   const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
 
-  if (name.length < 2) {
-    errors.push('Manager name must be at least 2 characters long.');
+  if (name.length < 2 || name.length > 80) {
+    errors.push('Manager name must be between 2 and 80 characters long.');
   }
   if (!/^\S+@\S+\.\S+$/.test(email)) {
     errors.push('A valid email address is required.');
   }
   if (password.length < 6) {
     errors.push('Password must be at least 6 characters long.');
+  }
+  if (phone && phone.length > 20) {
+    errors.push('Phone number cannot exceed 20 characters.');
   }
   if (body.role && String(body.role).trim() !== 'Manager') {
     errors.push('This endpoint can only create Manager accounts.');
@@ -65,8 +71,11 @@ export function validateProfileUpdateInput(body = {}) {
     errors.push('Role, activation status, and approval status cannot be modified through profile update.');
   }
 
-  if (name !== undefined && name.length < 2) {
-    errors.push('Name must be at least 2 characters long.');
+  if (name !== undefined && (name.length < 2 || name.length > 80)) {
+    errors.push('Name must be between 2 and 80 characters long.');
+  }
+  if (phone !== undefined && phone.length > 20) {
+    errors.push('Phone number cannot exceed 20 characters.');
   }
 
   return {

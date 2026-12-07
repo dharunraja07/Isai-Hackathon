@@ -42,7 +42,7 @@ export default function Login() {
 
     setSubmitting(true);
     try {
-      await login({ email: email.trim(), password });
+      await login({ email: email.trim(), password, rememberMe });
       navigate(redirectPath, { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to sign in. Check your credentials.');
@@ -198,24 +198,26 @@ export default function Login() {
             </Button>
           </form>
 
-          <div className="mt-6 pt-5 border-t border-[#E3D8C8]">
-            <p className="text-xs font-medium text-[#78716C] text-center mb-2.5">
-              One-Tap Demo Login
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.label}
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => quickLogin(acc)}
-                  className="px-2.5 py-2 rounded-xl border border-[#E3D8C8] bg-[#F0E9DC]/60 text-xs font-medium text-[#292524] hover:bg-[#F0E9DC] disabled:opacity-50 transition cursor-pointer"
-                >
-                  {acc.label}
-                </button>
-              ))}
+          {import.meta.env.DEV && (
+            <div className="mt-6 pt-5 border-t border-[#E3D8C8]">
+              <p className="text-xs font-medium text-[#78716C] text-center mb-2.5">
+                One-Tap Demo Login
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {DEMO_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.label}
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => quickLogin(acc)}
+                    className="px-2.5 py-2 rounded-xl border border-[#E3D8C8] bg-[#F0E9DC]/60 text-xs font-medium text-[#292524] hover:bg-[#F0E9DC] disabled:opacity-50 transition cursor-pointer"
+                  >
+                    {acc.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <p className="mt-6 text-center text-sm text-[#78716C]">
             New cluster member?{' '}
@@ -237,12 +239,14 @@ export default function Login() {
             For cluster security, password resets are handled by your Kottravai Cluster
             Administrator.
           </p>
-          <div className="p-3 rounded-xl bg-[#F0E9DC]/70 border border-[#E3D8C8] text-xs text-[#292524]">
-            <p className="font-semibold">Demo Credentials Available:</p>
-            <p className="mt-1">Admin: admin@artisanerp.com / Password@123</p>
-            <p>Manager: manager@artisanerp.com / Password@123</p>
-            <p>Artisan: artisan@artisanerp.com / Password@123</p>
-          </div>
+          {import.meta.env.DEV && (
+            <div className="p-3 rounded-xl bg-[#F0E9DC]/70 border border-[#E3D8C8] text-xs text-[#292524]">
+              <p className="font-semibold">Demo Credentials Available:</p>
+              <p className="mt-1">Admin: admin@artisanerp.com / Password@123</p>
+              <p>Manager: manager@artisanerp.com / Password@123</p>
+              <p>Artisan: artisan@artisanerp.com / Password@123</p>
+            </div>
+          )}
           <div className="flex justify-end pt-2">
             <Button onClick={() => setForgotOpen(false)}>Got it</Button>
           </div>

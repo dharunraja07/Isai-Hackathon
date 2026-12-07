@@ -76,7 +76,16 @@ export default function Dashboard() {
   const recentOrders = overview?.recentOrders || [];
   const lowStockAlerts = overview?.lowStockAlerts || [];
   const recentArtisanActivity = overview?.recentArtisanActivity || [];
-  const aiInsights = aiSummary?.insights?.slice(0, 3) || [];
+  const aiInsights = (aiSummary?.predictions || [])
+    .filter((p) => p.risk_level !== 'Healthy')
+    .slice(0, 3)
+    .map((p) => ({
+      summary: `${p.name} (${p.risk_level}): ${p.available_stock} ${p.unit} left${
+        p.estimated_days_until_depletion !== null
+          ? ` — ~${p.estimated_days_until_depletion}d remaining`
+          : ''
+      }${p.suggested_reorder_quantity > 0 ? `. Reorder ${p.suggested_reorder_quantity} ${p.unit}.` : '.'}`,
+    }));
 
   return (
     <MainLayout title="Dashboard">
@@ -379,11 +388,11 @@ export default function Dashboard() {
                         {act.artisan?.name || 'Artisan'}
                       </p>
                       <p className="text-[11px] text-[#78716C] truncate">
-                        {act.production?.product?.name || act.taskTitle}
+                        {act.production?.product?.name || act.production?.planNumber || 'Craft Batch'}
                       </p>
                       <div className="mt-1.5 flex items-center justify-between text-[11px]">
                         <span className="font-medium text-[#8B4513]">
-                          {act.completedUnits}/{act.assignedUnits} units
+                          {act.completedQuantity ?? 0}/{act.assignedQuantity ?? 0} units
                         </span>
                         <span className="px-2 py-0.5 rounded-full bg-[#FFFCF5] border border-[#E3D8C8] text-[#52796F]">
                           {act.status}

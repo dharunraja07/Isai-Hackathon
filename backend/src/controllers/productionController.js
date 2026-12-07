@@ -4,7 +4,7 @@ import Production from '../models/Production.js';
 import QualityCheck from '../models/QualityCheck.js';
 import RawMaterial from '../models/RawMaterial.js';
 import WorkAssignment from '../models/WorkAssignment.js';
-import { recordStockOut } from '../services/stockService.js';
+import { recordStockIn, recordStockOut } from '../services/stockService.js';
 import {
   buildPaginationMeta,
   escapeRegex,
@@ -312,7 +312,7 @@ export async function getProductionById(req, res, next) {
     const [materialAnalysis, assignments] = await Promise.all([
       computeMaterialAvailability(production.materialRequirements),
       WorkAssignment.find({ production: production._id })
-        .populate('artisan', 'name phone skills paymentType')
+        .populate('artisan', 'name phone skills paymentType photo artisanCode')
         .sort({ createdAt: -1 }),
     ]);
 
@@ -379,9 +379,11 @@ export async function updateProductionStatus(req, res, next) {
 
       if (status === 'Completed') {
         const checks = await QualityCheck.find({ production: production._id })
-          .select('acceptedQuantity reworkQuantity reworkInspectedQuantity reworkStatus')
+          .select('inspectionType inspectedQuantity acceptedQuantity reworkQuantity reworkInspectedQuantity reworkStatus')
           .session(session);
-        const totalAccepted = checks.reduce((sum, c) => sum + c.acceptedQuantity, 0);
+        const totalInitialInspected = checks
+          .filter((c) => c.inspectionType !== 'Rework')
+          .reduce((sum, c) => sum + c.inspectedQuantity, 0);
         const openRework = checks.reduce((sum, c) => {
           if (['Pending Rework', 'In Rework'].includes(c.reworkStatus)) {
             return sum + Math.max(0, c.reworkQuantity - (c.reworkInspectedQuantity || 0));
@@ -391,11 +393,11 @@ export async function updateProductionStatus(req, res, next) {
 
         if (
           production.status !== 'Quality Check' ||
-          totalAccepted < production.plannedQuantity ||
+          totalInitialInspected < production.plannedQuantity ||
           openRework > 0
         ) {
           const error = new Error(
-            'Production cannot be marked Completed until quality inspection passes for the planned quantity.'
+            'Production cannot be marked Completed until all planned units are inspected and any pending rework is resolved.'
           );
           error.statusCode = 400;
           throw error;
@@ -483,6 +485,23 @@ export async function updateProductionStatus(req, res, next) {
             }
           }
         }
+      }
+
+      if (status === 'Cancelled' && production.materialsConsumed && production.materialRequirements.length > 0) {
+        for (const reqItem of production.materialRequirements) {
+          if (reqItem.requiredQuantity <= 0) continue;
+          await recordStockIn({
+            materialId: reqItem.material,
+            quantity: reqItem.requiredQuantity,
+            reason: `Material refunded due to cancellation of ${production.planNumber}`,
+            referenceId: production.planNumber,
+            referenceType: 'ProductionCancellation',
+            userId: req.user._id,
+            session,
+          });
+        }
+        production.materialsConsumed = false;
+        production.materialsConsumedAt = null;
       }
 
       production.status = status;

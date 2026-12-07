@@ -198,7 +198,7 @@ export default function Production() {
     Promise.all([
       api.get('/orders', { params: { limit: 100 } }),
       api.get('/products', { params: { limit: 100 } }),
-      api.get('/artisans'),
+      api.get('/artisans', { params: { limit: 100 } }),
     ])
       .then(([ordRes, prodRes, artRes]) => {
         if (ignore) return;
@@ -680,6 +680,12 @@ export default function Production() {
                           <Button
                             size="sm"
                             variant="secondary"
+                            disabled={asg.production?.status !== 'In Progress'}
+                            title={
+                              asg.production?.status !== 'In Progress'
+                                ? `Updates allowed only when plan is In Progress (currently ${asg.production?.status || 'Unknown'})`
+                                : 'Update completed units'
+                            }
                             onClick={() => {
                               setProgressTarget(asg);
                               setProgressValue(String(asg.completedQuantity ?? 0));
@@ -787,6 +793,12 @@ export default function Production() {
                               <Button
                                 size="sm"
                                 variant="secondary"
+                                disabled={asg.production?.status !== 'In Progress'}
+                                title={
+                                  asg.production?.status !== 'In Progress'
+                                    ? `Updates allowed only when plan is In Progress (currently ${asg.production?.status || 'Unknown'})`
+                                    : 'Update completed units'
+                                }
                                 onClick={() => {
                                   setProgressTarget(asg);
                                   setProgressValue(String(asg.completedQuantity ?? 0));

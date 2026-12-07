@@ -1,6 +1,6 @@
 import { CUSTOMER_TYPES } from '../models/Customer.js';
 import { ORDER_PRIORITIES, ORDER_STATUSES, PAYMENT_STATUSES } from '../models/Order.js';
-import { isValidObjectId } from '../utils/apiHelpers.js';
+import { isSameOrAfterUtcDay, isValidObjectId, isValidPhone } from '../utils/apiHelpers.js';
 
 export function validateCustomerInput(body = {}) {
   const errors = [];
@@ -13,14 +13,17 @@ export function validateCustomerInput(body = {}) {
       ? body.customerType.trim()
       : 'Retail';
 
-  if (name.length < 2) {
-    errors.push('Customer name must be at least 2 characters.');
+  if (name.length < 2 || name.length > 100) {
+    errors.push('Customer name must be between 2 and 100 characters.');
   }
-  if (!phone || phone.length < 7) {
-    errors.push('A valid phone number is required.');
+  if (!isValidPhone(phone)) {
+    errors.push('A valid phone number (at least 7 digits) is required.');
   }
   if (email && !/^\S+@\S+\.\S+$/.test(email)) {
     errors.push('Please provide a valid email address.');
+  }
+  if (address.length > 300) {
+    errors.push('Address cannot exceed 300 characters.');
   }
   if (!CUSTOMER_TYPES.includes(customerType)) {
     errors.push(`Customer type must be one of: ${CUSTOMER_TYPES.join(', ')}.`);
@@ -51,11 +54,20 @@ export function validateProductInput(body = {}) {
       : 4;
   const isActive = body.isActive !== undefined ? Boolean(body.isActive) : true;
 
-  if (name.length < 2) {
-    errors.push('Product name must be at least 2 characters.');
+  if (name.length < 2 || name.length > 120) {
+    errors.push('Product name must be between 2 and 120 characters.');
   }
-  if (!category) {
-    errors.push('Product category is required.');
+  if (sku.length > 40) {
+    errors.push('SKU cannot exceed 40 characters.');
+  }
+  if (!category || category.length > 60) {
+    errors.push('Product category is required and cannot exceed 60 characters.');
+  }
+  if (description.length > 500) {
+    errors.push('Description cannot exceed 500 characters.');
+  }
+  if (unit.length > 30) {
+    errors.push('Unit cannot exceed 30 characters.');
   }
   if (!Number.isFinite(sellingPrice) || sellingPrice < 0) {
     errors.push('Selling price must be a valid non-negative number.');
@@ -146,7 +158,12 @@ export function validateOrderInput(body = {}, { isUpdate = false } = {}) {
   if (!isUpdate || body.expectedDeliveryDate !== undefined) {
     if (!expectedDeliveryDate || Number.isNaN(expectedDeliveryDate.getTime())) {
       errors.push('A valid expected delivery date is required.');
+    } else if (!Number.isNaN(orderDate.getTime()) && !isSameOrAfterUtcDay(expectedDeliveryDate, orderDate)) {
+      errors.push('Expected delivery date cannot be earlier than order date.');
     }
+  }
+  if (notes.length > 500) {
+    errors.push('Notes cannot exceed 500 characters.');
   }
 
   if (body.paymentStatus !== undefined && !PAYMENT_STATUSES.includes(paymentStatus)) {

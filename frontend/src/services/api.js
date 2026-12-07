@@ -2,6 +2,15 @@ import axios from 'axios';
 
 export const TOKEN_STORAGE_KEY = 'artisan_erp_token';
 
+export function getStoredToken() {
+  return localStorage.getItem(TOKEN_STORAGE_KEY) || sessionStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function clearStoredToken() {
+  localStorage.removeItem(TOKEN_STORAGE_KEY);
+  sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+}
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
   headers: {
@@ -11,7 +20,7 @@ const api = axios.create({
 
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+    const token = getStoredToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -28,7 +37,7 @@ api.interceptors.response.use(
       requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
 
     if (error.response?.status === 401 && !isAuthAttempt) {
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      clearStoredToken();
       window.dispatchEvent(new Event('artisan-erp:unauthorized'));
     }
 

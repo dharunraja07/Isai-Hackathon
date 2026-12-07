@@ -20,15 +20,25 @@ def build_monthly_order_dataframe(orders: Iterable[dict]) -> pd.DataFrame:
     if df.empty:
         return pd.DataFrame(columns=["month", "total_amount", "total_quantity", "order_count"])
 
-    df["month"] = df["order_date"].dt.tz_localize(None).dt.to_period("M").astype(str)
+    df["period"] = df["order_date"].dt.tz_localize(None).dt.to_period("M")
     grouped = (
-        df.groupby("month", as_index=False)
+        df.groupby("period", as_index=False)
         .agg(
             total_amount=("total_amount", "sum"),
             total_quantity=("total_quantity", "sum"),
-            order_count=("month", "count"),
+            order_count=("period", "count"),
         )
-        .sort_values("month")
-        .reset_index(drop=True)
+        .sort_values("period")
     )
-    return grouped
+
+    full_periods = pd.period_range(
+        start=grouped["period"].min(), end=grouped["period"].max(), freq="M"
+    )
+    grouped = (
+        grouped.set_index("period")
+        .reindex(full_periods, fill_value=0)
+        .rename_axis("period")
+        .reset_index()
+    )
+    grouped["month"] = grouped["period"].astype(str)
+    return grouped[["month", "total_amount", "total_quantity", "order_count"]]

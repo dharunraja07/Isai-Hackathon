@@ -85,7 +85,13 @@ export async function getInventoryForecastFromAi() {
 }
 
 export async function getDemandForecastFromAi(forecastMonths = 3) {
-  const orders = await Order.find({ status: { $ne: 'Cancelled' } })
+  const twoYearsAgo = new Date();
+  twoYearsAgo.setMonth(twoYearsAgo.getMonth() - 24);
+
+  const orders = await Order.find({
+    status: { $ne: 'Cancelled' },
+    orderDate: { $gte: twoYearsAgo },
+  })
     .select('orderDate totalAmount items')
     .sort({ orderDate: 1 })
     .lean();
@@ -122,7 +128,24 @@ export async function getArtisanRecommendationsFromAi(productionId) {
   const currentPlanAssigned = allAssignments
     .filter((a) => String(a.production) === String(production._id))
     .reduce((sum, a) => sum + a.assignedQuantity, 0);
-  const remainingQuantity = Math.max(1, production.plannedQuantity - currentPlanAssigned);
+  const unassignedQuantity = Math.max(0, production.plannedQuantity - currentPlanAssigned);
+
+  if (unassignedQuantity === 0) {
+    return {
+      production: {
+        id: production._id,
+        planNumber: production.planNumber,
+        productName: production.product?.name || '',
+        plannedQuantity: production.plannedQuantity,
+        unassignedQuantity: 0,
+      },
+      requires_manager_approval: true,
+      remaining_quantity: 0,
+      recommendations: [],
+    };
+  }
+
+  const remainingQuantity = unassignedQuantity;
 
   const pendingByArtisan = new Map();
   const completedByArtisan = new Map();
@@ -273,7 +296,7 @@ async function gatherAuthorizedErpContext(intents, user) {
   }
 
   if (intents.includes('incomplete_production') || intents.includes('general_overview')) {
-    const incomplete = await Production.find({ status: { $ne: 'Completed' } })
+    const incomplete = await Production.find({ status: { $nin: ['Completed', 'Cancelled'] } })
       .populate('product', 'name unit')
       .populate('order', 'orderNumber')
       .select('planNumber plannedQuantity completedQuantity status expectedEndDate product order')
@@ -443,12 +466,13 @@ export async function askGeminiErpAssistant({ question, user }) {
 
   try {
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-        geminiApiKey
-      )}`,
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': geminiApiKey,
+        },
         body: JSON.stringify({
           contents: [
             {

@@ -6,6 +6,7 @@ import {
   isValidObjectId,
   parsePagination,
 } from '../utils/apiHelpers.js';
+import { runWithTransaction } from '../utils/transactionHelper.js';
 import { validateAssignmentInput } from '../validators/productionValidator.js';
 
 export async function getAssignments(req, res, next) {
@@ -177,83 +178,88 @@ export async function updateAssignmentProgress(req, res, next) {
       });
     }
 
-    const assignment = await WorkAssignment.findById(req.params.id);
-    if (!assignment) {
-      return res.status(404).json({
-        success: false,
-        message: 'Work assignment not found.',
-        data: null,
-      });
-    }
-
-    if (req.user.role === 'Artisan') {
-      const artisanProfile = await Artisan.findOne({ user: req.user._id });
-      if (!artisanProfile || String(artisanProfile._id) !== String(assignment.artisan)) {
-        return res.status(403).json({
-          success: false,
-          message: 'You can only update progress for your own work assignments.',
-          data: null,
-        });
-      }
-    }
-
     const roundedCompleted = Math.floor(completedQuantity);
-    if (roundedCompleted > assignment.assignedQuantity) {
-      return res.status(400).json({
-        success: false,
-        message: `Completed quantity (${roundedCompleted}) cannot exceed assigned quantity (${assignment.assignedQuantity}).`,
-        data: null,
-      });
-    }
 
-    const parentProduction = await Production.findById(assignment.production);
-    if (!parentProduction) {
-      return res.status(404).json({
-        success: false,
-        message: 'Associated production plan not found.',
-        data: null,
-      });
-    }
+    const { updatedAssignment, productionCompletedQuantity } = await runWithTransaction(
+      async (session) => {
+        const assignment = await WorkAssignment.findById(req.params.id).session(session);
+        if (!assignment) {
+          const err = new Error('Work assignment not found.');
+          err.statusCode = 404;
+          throw err;
+        }
 
-    if (['Cancelled', 'Completed'].includes(parentProduction.status)) {
-      return res.status(400).json({
-        success: false,
-        message: `Cannot log unit progress when production plan is '${parentProduction.status}'.`,
-        data: null,
-      });
-    }
+        if (req.user.role === 'Artisan') {
+          const artisanProfile = await Artisan.findOne({ user: req.user._id }).session(session);
+          if (!artisanProfile || String(artisanProfile._id) !== String(assignment.artisan)) {
+            const err = new Error('You can only update progress for your own work assignments.');
+            err.statusCode = 403;
+            throw err;
+          }
+        }
 
-    const otherAssignments = await WorkAssignment.find({
-      production: assignment.production,
-      _id: { $ne: assignment._id },
-    }).select('completedQuantity');
-    const otherCompleted = otherAssignments.reduce((sum, a) => sum + a.completedQuantity, 0);
-    const totalCompleted = otherCompleted + roundedCompleted;
+        if (roundedCompleted > assignment.assignedQuantity) {
+          const err = new Error(
+            `Completed quantity (${roundedCompleted}) cannot exceed assigned quantity (${assignment.assignedQuantity}).`
+          );
+          err.statusCode = 400;
+          throw err;
+        }
 
-    if (totalCompleted > parentProduction.plannedQuantity) {
-      return res.status(400).json({
-        success: false,
-        message: `Total completed quantity (${totalCompleted}) cannot exceed planned quantity (${parentProduction.plannedQuantity}).`,
-        data: null,
-      });
-    }
+        const parentProduction = await Production.findById(assignment.production).session(session);
+        if (!parentProduction) {
+          const err = new Error('Associated production plan not found.');
+          err.statusCode = 404;
+          throw err;
+        }
 
-    assignment.completedQuantity = roundedCompleted;
-    if (roundedCompleted === 0) {
-      assignment.status = 'Assigned';
-    } else if (roundedCompleted >= assignment.assignedQuantity) {
-      assignment.status = 'Completed';
-    } else {
-      assignment.status = 'In Progress';
-    }
+        if (parentProduction.status !== 'In Progress') {
+          const err = new Error(
+            `Unit progress can only be logged when the production plan is 'In Progress' (current status: '${parentProduction.status}').`
+          );
+          err.statusCode = 400;
+          throw err;
+        }
 
-    await assignment.save();
+        const otherAssignments = await WorkAssignment.find({
+          production: assignment.production,
+          _id: { $ne: assignment._id },
+        })
+          .select('completedQuantity')
+          .session(session);
+        const otherCompleted = otherAssignments.reduce((sum, a) => sum + a.completedQuantity, 0);
+        const totalCompleted = otherCompleted + roundedCompleted;
 
-    parentProduction.completedQuantity = totalCompleted;
-    await parentProduction.save();
-    const productionDoc = parentProduction;
+        if (totalCompleted > parentProduction.plannedQuantity) {
+          const err = new Error(
+            `Total completed quantity (${totalCompleted}) cannot exceed planned quantity (${parentProduction.plannedQuantity}).`
+          );
+          err.statusCode = 400;
+          throw err;
+        }
 
-    await assignment.populate([
+        assignment.completedQuantity = roundedCompleted;
+        if (roundedCompleted === 0) {
+          assignment.status = 'Assigned';
+        } else if (roundedCompleted >= assignment.assignedQuantity) {
+          assignment.status = 'Completed';
+        } else {
+          assignment.status = 'In Progress';
+        }
+
+        await assignment.save(session ? { session } : {});
+
+        parentProduction.completedQuantity = totalCompleted;
+        await parentProduction.save(session ? { session } : {});
+
+        return {
+          updatedAssignment: assignment,
+          productionCompletedQuantity: parentProduction.completedQuantity ?? 0,
+        };
+      }
+    );
+
+    await updatedAssignment.populate([
       {
         path: 'production',
         select: 'planNumber plannedQuantity completedQuantity status product',
@@ -266,8 +272,8 @@ export async function updateAssignmentProgress(req, res, next) {
       success: true,
       message: 'Assignment progress updated successfully',
       data: {
-        assignment,
-        productionCompletedQuantity: productionDoc?.completedQuantity ?? 0,
+        assignment: updatedAssignment,
+        productionCompletedQuantity,
       },
     });
   } catch (error) {

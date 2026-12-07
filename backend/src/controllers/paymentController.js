@@ -62,17 +62,19 @@ async function computeAuthoritativeWages(input) {
     }
 
     const checks = await QualityCheck.find({ production: assignment.production }).select(
-      'inspectedQuantity acceptedQuantity rejectedQuantity'
+      'inspectionType inspectedQuantity acceptedQuantity rejectedQuantity'
     );
 
-    const totalInspected = checks.reduce((s, c) => s + c.inspectedQuantity, 0);
+    const totalInspected = checks
+      .filter((c) => c.inspectionType !== 'Rework')
+      .reduce((s, c) => s + c.inspectedQuantity, 0);
     const totalAccepted = checks.reduce((s, c) => s + c.acceptedQuantity, 0);
-    const totalRejected = checks.reduce((s, c) => s + c.rejectedQuantity, 0);
+    const totalRejected = Math.max(0, totalInspected - totalAccepted);
 
     let payableUnits = assignment.completedQuantity;
     if (totalInspected > 0 && rejectionPolicy !== 'pay_all_completed') {
-      const acceptedRatio = totalAccepted / totalInspected;
-      const rejectedRatio = totalRejected / totalInspected;
+      const acceptedRatio = Math.min(1, totalAccepted / totalInspected);
+      const rejectedRatio = Math.max(0, 1 - acceptedRatio);
       if (rejectionPolicy === 'exclude_rejected') {
         payableUnits = Number((assignment.completedQuantity * acceptedRatio).toFixed(2));
       } else if (rejectionPolicy === 'half_for_rejected') {
@@ -185,7 +187,7 @@ export async function getPayments(req, res, next) {
 
     const [payments, total, summaryAgg] = await Promise.all([
       Payment.find(filter)
-        .populate('artisan', 'name phone paymentType dailyWage')
+        .populate('artisan', 'name phone paymentType dailyWage photo artisanCode')
         .populate({
           path: 'workAssignment',
           select: 'assignedQuantity completedQuantity ratePerUnit production',
@@ -326,10 +328,10 @@ export async function updatePaymentStatus(req, res, next) {
       });
     }
 
-    if (payment.paymentStatus === 'Paid' && paymentStatus === 'Paid') {
+    if (['Paid', 'Cancelled'].includes(payment.paymentStatus)) {
       return res.status(409).json({
         success: false,
-        message: 'Payment has already been marked as Paid.',
+        message: `Payment is already '${payment.paymentStatus}' and cannot be changed.`,
         data: null,
       });
     }

@@ -1,4 +1,4 @@
-import { isValidObjectId } from '../utils/apiHelpers.js';
+import { isSameOrAfterUtcDay, isValidObjectId, isValidPhone } from '../utils/apiHelpers.js';
 
 export function validateMaterialInput(body = {}) {
   const errors = [];
@@ -10,14 +10,14 @@ export function validateMaterialInput(body = {}) {
   const minimumStock = body.minimumStock !== undefined ? Number(body.minimumStock) : 0;
   const unitCost = Number(body.unitCost);
 
-  if (name.length < 2) {
-    errors.push('Material name must be at least 2 characters.');
+  if (name.length < 2 || name.length > 120) {
+    errors.push('Material name must be between 2 and 120 characters.');
   }
-  if (!category) {
-    errors.push('Material category is required.');
+  if (!category || category.length > 60) {
+    errors.push('Material category is required and cannot exceed 60 characters.');
   }
-  if (!unit) {
-    errors.push('Unit of measurement is required.');
+  if (!unit || unit.length > 30) {
+    errors.push('Unit of measurement is required and cannot exceed 30 characters.');
   }
   if (!Number.isFinite(availableStock) || availableStock < 0) {
     errors.push('Available stock cannot be negative.');
@@ -43,14 +43,17 @@ export function validateSupplierInput(body = {}) {
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const address = typeof body.address === 'string' ? body.address.trim() : '';
 
-  if (name.length < 2) {
-    errors.push('Supplier name must be at least 2 characters.');
+  if (name.length < 2 || name.length > 120) {
+    errors.push('Supplier name must be between 2 and 120 characters.');
   }
-  if (!phone || phone.length < 7) {
-    errors.push('A valid supplier phone number is required.');
+  if (!isValidPhone(phone)) {
+    errors.push('A valid supplier phone number (at least 7 digits) is required.');
   }
   if (email && !/^\S+@\S+\.\S+$/.test(email)) {
     errors.push('Please provide a valid email address.');
+  }
+  if (address.length > 300) {
+    errors.push('Address cannot exceed 300 characters.');
   }
 
   return {
@@ -101,6 +104,11 @@ export function validatePurchaseOrderInput(body = {}) {
 
   if (!expectedDeliveryDate || Number.isNaN(expectedDeliveryDate.getTime())) {
     errors.push('A valid expected delivery date is required.');
+  } else if (!Number.isNaN(orderDate.getTime()) && !isSameOrAfterUtcDay(expectedDeliveryDate, orderDate)) {
+    errors.push('Expected delivery date cannot be earlier than order date.');
+  }
+  if (notes.length > 500) {
+    errors.push('Notes cannot exceed 500 characters.');
   }
 
   return {

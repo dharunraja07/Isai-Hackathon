@@ -86,7 +86,10 @@ export async function getProductById(req, res, next) {
       });
     }
 
-    const product = await Product.findById(req.params.id);
+    const product = await Product.findById(req.params.id).populate(
+      'materialRecipe.material',
+      'name unit availableStock unitCost'
+    );
     if (!product) {
       return res.status(404).json({
         success: false,
@@ -157,7 +160,10 @@ export async function deleteProduct(req, res, next) {
       });
     }
 
-    const product = await Product.findById(req.params.id);
+    const product = await Product.findById(req.params.id).populate(
+      'materialRecipe.material',
+      'name unit availableStock unitCost'
+    );
     if (!product) {
       return res.status(404).json({
         success: false,

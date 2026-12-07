@@ -1,4 +1,4 @@
-import Artisan from '../models/Artisan.js';
+import Artisan, { ARTISAN_PAYMENT_TYPES } from '../models/Artisan.js';
 import User from '../models/User.js';
 import { isValidObjectId } from '../utils/apiHelpers.js';
 import { generateToken } from '../utils/generateToken.js';
@@ -139,6 +139,19 @@ export async function approveUser(req, res, next) {
         throw err;
       }
 
+      const requestedPaymentType = req.body?.paymentType || 'Piece-rate';
+      const requestedDailyWage = Number(req.body?.dailyWage || 0);
+      if (!ARTISAN_PAYMENT_TYPES.includes(requestedPaymentType)) {
+        const err = new Error(`Payment type must be one of: ${ARTISAN_PAYMENT_TYPES.join(', ')}.`);
+        err.statusCode = 400;
+        throw err;
+      }
+      if (!Number.isFinite(requestedDailyWage) || requestedDailyWage < 0) {
+        const err = new Error('Daily wage must be a non-negative number.');
+        err.statusCode = 400;
+        throw err;
+      }
+
       if (user.approvalStatus === 'Approved' && user.isActive) {
         // Idempotent check: still ensure Artisan profile exists if role is Artisan
         let existingProfile = null;
@@ -154,8 +167,8 @@ export async function approveUser(req, res, next) {
                   skills: Array.isArray(req.body?.skills)
                     ? req.body.skills
                     : ['Handcrafted Artisan'],
-                  paymentType: req.body?.paymentType || 'Piece-rate',
-                  dailyWage: Number(req.body?.dailyWage || 0),
+                  paymentType: requestedPaymentType,
+                  dailyWage: requestedDailyWage,
                   location: req.body?.location || '',
                   address: req.body?.address || '',
                   isActive: true,
@@ -196,8 +209,8 @@ export async function approveUser(req, res, next) {
                 artisanCode: generateArtisanCode(),
                 phone: user.phone || '0000000000',
                 skills,
-                paymentType: req.body?.paymentType || 'Piece-rate',
-                dailyWage: Number(req.body?.dailyWage || 0),
+                paymentType: requestedPaymentType,
+                dailyWage: requestedDailyWage,
                 location: req.body?.location || '',
                 address: req.body?.address || '',
                 isActive: true,
@@ -362,7 +375,11 @@ export async function updateProfile(req, res, next) {
   try {
     const validation = validateProfileUpdateInput(req.body);
     if (!validation.isValid) {
-      return res.status(403).json({
+      const isForbiddenField =
+        req.body?.role !== undefined ||
+        req.body?.isActive !== undefined ||
+        req.body?.approvalStatus !== undefined;
+      return res.status(isForbiddenField ? 403 : 400).json({
         success: false,
         message: validation.errors.join(' '),
         data: null,

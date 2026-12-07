@@ -250,8 +250,11 @@ export async function createQualityCheck(req, res, next) {
       }
 
       const allChecks = await QualityCheck.find({ production: productionDoc._id })
-        .select('acceptedQuantity reworkQuantity reworkInspectedQuantity reworkStatus')
+        .select('inspectionType inspectedQuantity acceptedQuantity reworkQuantity reworkInspectedQuantity reworkStatus')
         .session(session);
+      const totalInitialInspected = allChecks
+        .filter((c) => c.inspectionType !== 'Rework')
+        .reduce((sum, c) => sum + c.inspectedQuantity, 0);
       const totalAcceptedForPlan = allChecks.reduce((sum, c) => sum + c.acceptedQuantity, 0);
       const openReworkRemaining = allChecks.reduce((sum, c) => {
         if (['Pending Rework', 'In Rework'].includes(c.reworkStatus)) {
@@ -261,7 +264,7 @@ export async function createQualityCheck(req, res, next) {
       }, 0);
 
       if (
-        totalAcceptedForPlan >= productionDoc.plannedQuantity &&
+        totalInitialInspected >= productionDoc.plannedQuantity &&
         openReworkRemaining === 0 &&
         productionDoc.status !== 'Completed'
       ) {

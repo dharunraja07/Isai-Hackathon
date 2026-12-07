@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AuthContext } from '../hooks/useAuth';
-import api, { TOKEN_STORAGE_KEY } from '../services/api';
+import api, { TOKEN_STORAGE_KEY, clearStoredToken, getStoredToken } from '../services/api';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_STORAGE_KEY));
-  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)));
+  const [token, setToken] = useState(() => getStoredToken());
+  const [loading, setLoading] = useState(() => Boolean(getStoredToken()));
 
   const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    clearStoredToken();
     setToken(null);
     setUser(null);
   }, []);
 
   const refreshUser = useCallback(async () => {
-    const storedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
+    const storedToken = getStoredToken();
     if (!storedToken) {
       setUser(null);
       setToken(null);
@@ -38,7 +38,7 @@ export function AuthProvider({ children }) {
   }, [logout]);
 
   useEffect(() => {
-    const storedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
+    const storedToken = getStoredToken();
     if (!storedToken) {
       return;
     }
@@ -76,10 +76,15 @@ export function AuthProvider({ children }) {
     };
   }, [logout]);
 
-  async function login(credentials) {
+  async function login({ rememberMe = true, ...credentials }) {
     const response = await api.post('/auth/login', credentials);
     const { token: newToken, user: loggedInUser } = response.data.data;
-    localStorage.setItem(TOKEN_STORAGE_KEY, newToken);
+    clearStoredToken();
+    if (rememberMe) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, newToken);
+    } else {
+      sessionStorage.setItem(TOKEN_STORAGE_KEY, newToken);
+    }
     setToken(newToken);
     setUser(loggedInUser);
     return loggedInUser;

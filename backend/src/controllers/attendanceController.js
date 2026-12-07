@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import Artisan from '../models/Artisan.js';
 import Attendance from '../models/Attendance.js';
 import {
@@ -50,14 +51,22 @@ export async function getAttendance(req, res, next) {
       filter.status = req.query.status;
     }
 
-    const [attendance, total, allMatching] = await Promise.all([
+    const aggFilter = { ...filter };
+    if (typeof aggFilter.artisan === 'string') {
+      aggFilter.artisan = new mongoose.Types.ObjectId(aggFilter.artisan);
+    }
+
+    const [attendance, total, statusCounts] = await Promise.all([
       Attendance.find(filter)
         .populate('artisan', 'name phone paymentType dailyWage photo artisanCode')
         .sort({ date: -1, createdAt: -1 })
         .skip(skip)
         .limit(limit),
       Attendance.countDocuments(filter),
-      Attendance.find(filter).select('status'),
+      Attendance.aggregate([
+        { $match: aggFilter },
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+      ]),
     ]);
 
     let presentDays = 0;
@@ -65,11 +74,11 @@ export async function getAttendance(req, res, next) {
     let absentDays = 0;
     let leaveDays = 0;
 
-    for (const rec of allMatching) {
-      if (rec.status === 'Present') presentDays += 1;
-      else if (rec.status === 'Half-day') halfDays += 1;
-      else if (rec.status === 'Absent') absentDays += 1;
-      else if (rec.status === 'Leave') leaveDays += 1;
+    for (const row of statusCounts) {
+      if (row._id === 'Present') presentDays = row.count;
+      else if (row._id === 'Half-day') halfDays = row.count;
+      else if (row._id === 'Absent') absentDays = row.count;
+      else if (row._id === 'Leave') leaveDays = row.count;
     }
 
     const workingDays = presentDays + halfDays * 0.5;

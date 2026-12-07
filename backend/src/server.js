@@ -6,7 +6,11 @@ const PORT = process.env.PORT || 5000;
 
 async function startServer() {
   try {
-    await connectDB();
+    const connected = await connectDB();
+    if (!connected) {
+      console.error('MongoDB is not configured. Set MONGO_URI in backend/.env before starting.');
+      process.exit(1);
+    }
   } catch (error) {
     console.error('Failed to connect to MongoDB on startup:', error.message);
     process.exit(1);
