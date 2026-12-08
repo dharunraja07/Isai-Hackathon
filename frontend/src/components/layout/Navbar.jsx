@@ -10,12 +10,16 @@ import {
   Settings,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
 import Button from '../common/Button';
+import LanguageSwitcher from '../common/LanguageSwitcher';
+import TranslationTree from '../common/TranslationTree';
 
 export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
+  const { i18n } = useTranslation();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -25,13 +29,15 @@ export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
   const [profileOpen, setProfileOpen] = useState(false);
 
   const isArtisan = user?.role === 'Artisan';
-  const [todayLabel] = useState(() =>
-    new Date().toLocaleDateString('en-IN', {
+  const [today] = useState(() => new Date());
+  const todayLabel = new Intl.DateTimeFormat(
+    i18n.resolvedLanguage?.startsWith('ta') ? 'ta-IN' : 'en-IN',
+    {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
-    })
-  );
+    }
+  ).format(today);
 
   useEffect(() => {
     if (isArtisan) return;
@@ -61,6 +67,7 @@ export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
   }
 
   return (
+    <TranslationTree>
     <header className="h-16 bg-[#FFFCF5] border-b border-[#E3D8C8] px-3.5 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-20">
       <div className="flex items-center gap-2.5 min-w-0">
         <button
@@ -99,6 +106,8 @@ export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
       </form>
 
       <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <LanguageSwitcher />
+
         <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#F0E9DC] text-xs text-[#78716C]">
           <Calendar className="w-3.5 h-3.5 text-[#8B4513]" />
           {todayLabel}
@@ -227,5 +236,6 @@ export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
         </div>
       </div>
     </header>
+    </TranslationTree>
   );
 }

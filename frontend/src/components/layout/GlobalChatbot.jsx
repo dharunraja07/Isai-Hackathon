@@ -1,7 +1,9 @@
 import { MessageCircle, Send, Sparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
+import TranslationTree from '../common/TranslationTree';
 
 const ADMIN_PROMPTS = [
   'Which materials are running low?',
@@ -21,6 +23,7 @@ function getGreeting(isArtisan) {
 }
 
 export default function GlobalChatbot() {
+  const { i18n, t } = useTranslation();
   const { user, isAuthenticated } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -35,10 +38,15 @@ export default function GlobalChatbot() {
   useEffect(() => {
     if (!userId) return;
     requestIdRef.current += 1;
-    setMessages([{ role: 'assistant', text: getGreeting(isArtisan) }]);
+    setMessages([
+      {
+        role: 'assistant',
+        text: t(getGreeting(isArtisan), { defaultValue: getGreeting(isArtisan) }),
+      },
+    ]);
     setQuestion('');
     setAsking(false);
-  }, [userId, isArtisan]);
+  }, [userId, isArtisan, i18n.resolvedLanguage, t]);
 
   useEffect(() => {
     if (isOpen) inputRef.current?.focus();
@@ -63,7 +71,10 @@ export default function GlobalChatbot() {
     setAsking(true);
 
     try {
-      const response = await api.post('/ai/chat', { question: trimmed });
+      const response = await api.post('/ai/chat', {
+        question: trimmed,
+        language: i18n.resolvedLanguage?.startsWith('ta') ? 'ta' : 'en',
+      });
       if (requestIdRef.current !== requestId) return;
       const data = response.data?.data;
       setMessages((current) => [
@@ -92,6 +103,7 @@ export default function GlobalChatbot() {
   const promptChips = isArtisan ? ARTISAN_PROMPTS : ADMIN_PROMPTS;
 
   return (
+    <TranslationTree>
     <>
       {isOpen && (
         <section
@@ -218,5 +230,6 @@ export default function GlobalChatbot() {
         </button>
       )}
     </>
+    </TranslationTree>
   );
 }

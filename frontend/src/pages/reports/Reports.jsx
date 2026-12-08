@@ -1,5 +1,6 @@
 import { AlertCircle, Download, FileBarChart2, Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import Button from '../../components/common/Button';
 import Loader from '../../components/common/Loader';
 import MainLayout from '../../components/layout/MainLayout';
@@ -21,6 +22,7 @@ function downloadCsv(filename, headers, rows) {
 }
 
 export default function Reports() {
+  const { i18n } = useTranslation();
   const [overview, setOverview] = useState(null);
   const [sales, setSales] = useState(null);
   const [production, setProduction] = useState(null);
@@ -28,7 +30,11 @@ export default function Reports() {
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [generatedAt] = useState(() => new Date().toLocaleString('en-IN'));
+  const [generatedAtDate] = useState(() => new Date());
+  const generatedAt = new Intl.DateTimeFormat(
+    i18n.resolvedLanguage?.startsWith('ta') ? 'ta-IN' : 'en-IN',
+    { dateStyle: 'medium', timeStyle: 'short' }
+  ).format(generatedAtDate);
 
   useEffect(() => {
     let ignore = false;

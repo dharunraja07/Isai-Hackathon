@@ -382,22 +382,41 @@ async function gatherAuthorizedErpContext(intents, user) {
   return context;
 }
 
-function formatDeterministicFallback(context) {
+function formatDeterministicFallback(context, language = 'en') {
   const lines = [];
+  const tamil = language === 'ta';
 
   if (context.scope?.startsWith('Artisan')) {
-    lines.push(`Personal summary for ${context.artisan?.name || 'Artisan'}:`);
-    lines.push(`- Assigned jobs: ${(context.workAssignments || []).length}`);
-    lines.push(`- Pending wages: ₹${context.pendingPaymentAmount || 0}`);
-    lines.push(`- Paid wages: ₹${context.paidPaymentAmount || 0}`);
+    lines.push(
+      tamil
+        ? `${context.artisan?.name || 'கைவினைஞர்'} அவர்களுக்கான தனிப்பட்ட சுருக்கம்:`
+        : `Personal summary for ${context.artisan?.name || 'Artisan'}:`
+    );
+    lines.push(
+      tamil
+        ? `- ஒதுக்கப்பட்ட பணிகள்: ${(context.workAssignments || []).length}`
+        : `- Assigned jobs: ${(context.workAssignments || []).length}`
+    );
+    lines.push(
+      tamil
+        ? `- நிலுவை ஊதியம்: ₹${context.pendingPaymentAmount || 0}`
+        : `- Pending wages: ₹${context.pendingPaymentAmount || 0}`
+    );
+    lines.push(
+      tamil
+        ? `- செலுத்திய ஊதியம்: ₹${context.paidPaymentAmount || 0}`
+        : `- Paid wages: ₹${context.paidPaymentAmount || 0}`
+    );
     return lines.join('\n');
   }
 
   if (context.lowStockMaterials) {
     lines.push(
       context.lowStockMaterials.length === 0
-        ? 'Low-stock materials: None right now.'
-        : `Low-stock materials (${context.lowStockMaterials.length}): ${context.lowStockMaterials
+        ? tamil
+          ? 'குறைந்த இருப்புள்ள மூலப்பொருட்கள்: தற்போது எதுவும் இல்லை.'
+          : 'Low-stock materials: None right now.'
+        : `${tamil ? 'குறைந்த இருப்புள்ள மூலப்பொருட்கள்' : 'Low-stock materials'} (${context.lowStockMaterials.length}): ${context.lowStockMaterials
             .map((m) => `${m.name} (${m.availableStock}/${m.minimumStock} ${m.unit})`)
             .join(', ')}.`
     );
@@ -405,8 +424,10 @@ function formatDeterministicFallback(context) {
   if (context.delayedOrders) {
     lines.push(
       context.delayedOrders.length === 0
-        ? 'Delayed orders: None.'
-        : `Delayed orders (${context.delayedOrders.length}): ${context.delayedOrders
+        ? tamil
+          ? 'தாமதமான ஆர்டர்கள்: எதுவும் இல்லை.'
+          : 'Delayed orders: None.'
+        : `${tamil ? 'தாமதமான ஆர்டர்கள்' : 'Delayed orders'} (${context.delayedOrders.length}): ${context.delayedOrders
             .map((o) => `${o.orderNumber} (${o.customer}, due ${o.expectedDeliveryDate})`)
             .join(', ')}.`
     );
@@ -414,54 +435,64 @@ function formatDeterministicFallback(context) {
   if (context.incompleteProductions) {
     lines.push(
       context.incompleteProductions.length === 0
-        ? 'Incomplete production plans: None.'
-        : `Incomplete production plans (${context.incompleteProductions.length}): ${context.incompleteProductions
+        ? tamil
+          ? 'முடிக்கப்படாத உற்பத்தித் திட்டங்கள்: எதுவும் இல்லை.'
+          : 'Incomplete production plans: None.'
+        : `${tamil ? 'முடிக்கப்படாத உற்பத்தித் திட்டங்கள்' : 'Incomplete production plans'} (${context.incompleteProductions.length}): ${context.incompleteProductions
             .map((p) => `${p.planNumber} — ${p.product} (${p.completedQuantity}/${p.plannedQuantity}, ${p.status})`)
             .join('; ')}.`
     );
   }
   if (context.pendingPayments) {
     lines.push(
-      `Pending artisan payments: ${context.pendingPayments.count} record(s) totaling ₹${context.pendingPayments.totalPendingAmount}.`
+      `${tamil ? 'நிலுவையிலுள்ள கைவினைஞர் கொடுப்பனவுகள்' : 'Pending artisan payments'}: ${context.pendingPayments.count} ${tamil ? 'பதிவுகள்; மொத்தம்' : 'record(s) totaling'} ₹${context.pendingPayments.totalPendingAmount}.`
     );
   }
   if (context.topArtisans) {
     lines.push(
       context.topArtisans.length === 0
-        ? 'Top artisans: No completed production recorded yet.'
-        : `Top artisans by completed units: ${context.topArtisans
+        ? tamil
+          ? 'சிறந்த கைவினைஞர்கள்: முடிக்கப்பட்ட உற்பத்தி இன்னும் பதிவாகவில்லை.'
+          : 'Top artisans: No completed production recorded yet.'
+        : `${tamil ? 'முடிக்கப்பட்ட அலகுகளின் அடிப்படையில் சிறந்த கைவினைஞர்கள்' : 'Top artisans by completed units'}: ${context.topArtisans
             .map((a) => `${a.name} (${a.totalCompleted} units)`)
             .join(', ')}.`
     );
   }
   if (context.salesSummary) {
     lines.push(
-      `Current month sales: ₹${context.salesSummary.monthlySalesAmount} across ${context.salesSummary.monthlyOrderCount} order(s).`
+      `${tamil ? 'இந்த மாத விற்பனை' : 'Current month sales'}: ₹${context.salesSummary.monthlySalesAmount} ${tamil ? 'மொத்த ஆர்டர்கள்' : 'across'} ${context.salesSummary.monthlyOrderCount} ${tamil ? 'ஆர்டர்கள்' : 'order(s)'}.`
     );
   }
 
   return lines.join('\n');
 }
 
-export async function askGeminiErpAssistant({ question, user }) {
+export async function askGeminiErpAssistant({ question, user, language = 'en' }) {
   const intents = detectIntents(question);
   const authorizedData = await gatherAuthorizedErpContext(intents, user);
 
   const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
   if (!geminiApiKey) {
     return {
-      answer: formatDeterministicFallback(authorizedData),
+      answer: formatDeterministicFallback(authorizedData, language),
       intents,
       source: 'erp-data-fallback',
-      note: 'GEMINI_API_KEY is not set in backend/.env. Showing direct verified ERP summary.',
+      note:
+        language === 'ta'
+          ? 'GEMINI_API_KEY அமைக்கப்படவில்லை. சரிபார்க்கப்பட்ட ERP சுருக்கம் காட்டப்படுகிறது.'
+          : 'GEMINI_API_KEY is not set in backend/.env. Showing direct verified ERP summary.',
       data: authorizedData,
     };
   }
 
+  const responseLanguage =
+    language === 'ta' ? 'Tamil (தமிழ்)' : 'English';
   const systemPrompt =
     'You are ArtisanERP Assistant for a village-level artisan cluster. ' +
     'Answer ONLY using the verified JSON data provided below. ' +
     'Do not invent figures, do not claim database write capability, and clearly state if a figure is 0 or empty. ' +
+    `Respond entirely in ${responseLanguage}. ` +
     'Use INR (₹) for currency and keep the response concise and actionable.';
 
   try {
@@ -498,12 +529,14 @@ export async function askGeminiErpAssistant({ question, user }) {
 
     if (!response.ok || !text) {
       return {
-        answer: formatDeterministicFallback(authorizedData),
+        answer: formatDeterministicFallback(authorizedData, language),
         intents,
         source: 'erp-data-fallback',
         note:
-          payload?.error?.message ||
-          'Gemini API could not be reached. Showing verified ERP summary instead.',
+          language === 'ta'
+            ? 'Gemini API-ஐ அணுக முடியவில்லை. சரிபார்க்கப்பட்ட ERP சுருக்கம் காட்டப்படுகிறது.'
+            : payload?.error?.message ||
+              'Gemini API could not be reached. Showing verified ERP summary instead.',
         data: authorizedData,
       };
     }
@@ -517,10 +550,13 @@ export async function askGeminiErpAssistant({ question, user }) {
     };
   } catch (err) {
     return {
-      answer: formatDeterministicFallback(authorizedData),
+      answer: formatDeterministicFallback(authorizedData, language),
       intents,
       source: 'erp-data-fallback',
-      note: `Gemini API request failed (${err.message}). Showing verified ERP summary instead.`,
+      note:
+        language === 'ta'
+          ? 'Gemini API கோரிக்கை தோல்வியடைந்தது. சரிபார்க்கப்பட்ட ERP சுருக்கம் காட்டப்படுகிறது.'
+          : `Gemini API request failed (${err.message}). Showing verified ERP summary instead.`,
       data: authorizedData,
     };
   }

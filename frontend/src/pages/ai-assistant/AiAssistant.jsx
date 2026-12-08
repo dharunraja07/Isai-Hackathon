@@ -17,6 +17,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Bar } from 'react-chartjs-2';
 import Button from '../../components/common/Button';
 import Loader from '../../components/common/Loader';
@@ -34,6 +35,7 @@ const RISK_BADGE = {
 };
 
 export default function AiAssistant() {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('inventory');
 
   const [invForecast, setInvForecast] = useState(null);
@@ -189,11 +191,11 @@ export default function AiAssistant() {
     ? {
         labels: [
           ...(demForecast.historical || []).map((h) => h.month),
-          ...(demForecast.forecast || []).map((f) => `${f.month} (Est.)`),
+        ...(demForecast.forecast || []).map((f) => `${f.month} (${t('Est.')})`),
         ],
         datasets: [
           {
-            label: 'Historical Sales (₹)',
+            label: t('Historical Sales (₹)'),
             data: [
               ...(demForecast.historical || []).map((h) => h.total_amount),
               ...(demForecast.forecast || []).map(() => null),
@@ -202,7 +204,7 @@ export default function AiAssistant() {
             borderRadius: 6,
           },
           {
-            label: 'Forecast Sales (₹)',
+            label: t('Forecast Sales (₹)'),
             data: [
               ...(demForecast.historical || []).map(() => null),
               ...(demForecast.forecast || []).map((f) => f.predicted_amount),

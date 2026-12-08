@@ -1,4 +1,5 @@
 import { Search, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 export default function SearchBar({
   value,
@@ -6,6 +7,7 @@ export default function SearchBar({
   placeholder = 'Search...',
   className = '',
 }) {
+  const { t } = useTranslation();
   return (
     <div className={`relative ${className}`}>
       <Search className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -21,7 +23,7 @@ export default function SearchBar({
           type="button"
           onClick={() => onChange('')}
           className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#292524] cursor-pointer"
-          aria-label="Clear search"
+          aria-label={t('Clear search')}
         >
           <X className="w-3.5 h-3.5" />
         </button>

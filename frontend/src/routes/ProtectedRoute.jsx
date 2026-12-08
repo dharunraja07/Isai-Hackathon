@@ -1,6 +1,7 @@
 import { ShieldAlert } from 'lucide-react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import Loader from '../components/common/Loader';
+import TranslationTree from '../components/common/TranslationTree';
 import { useAuth } from '../hooks/useAuth';
 
 export default function ProtectedRoute({ children, allowedRoles }) {
@@ -17,6 +18,7 @@ export default function ProtectedRoute({ children, allowedRoles }) {
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
     return (
+      <TranslationTree>
       <div className="min-h-screen bg-[#F5F0E6] flex items-center justify-center p-4">
         <div className="w-full max-w-md bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-8 text-center shadow-sm">
           <div className="mx-auto w-12 h-12 rounded-full bg-red-50 flex items-center justify-center text-[#DC2626]">
@@ -35,6 +37,7 @@ export default function ProtectedRoute({ children, allowedRoles }) {
           </Link>
         </div>
       </div>
+      </TranslationTree>
     );
   }
 

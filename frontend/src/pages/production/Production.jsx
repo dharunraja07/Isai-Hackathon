@@ -6,10 +6,13 @@ import {
   Eye,
   Factory,
   History,
+  Mic,
+  MicOff,
   Plus,
   UserPlus,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import Button from '../../components/common/Button';
 import Loader from '../../components/common/Loader';
 import Modal from '../../components/common/Modal';
@@ -94,6 +97,7 @@ function createEmptyPlanForm() {
 }
 
 export default function Production() {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const isArtisan = user?.role === 'Artisan';
 
@@ -141,6 +145,11 @@ export default function Production() {
   const [progressValue, setProgressValue] = useState('');
   const [savingProgress, setSavingProgress] = useState(false);
   const [progressError, setProgressError] = useState('');
+  const [voiceListening, setVoiceListening] = useState(false);
+  const [voiceTranscript, setVoiceTranscript] = useState('');
+  const [voiceError, setVoiceError] = useState('');
+  const [voiceUpdatePending, setVoiceUpdatePending] = useState(false);
+  const recognitionRef = useRef(null);
 
   useEffect(() => {
     if (isArtisan) return;
@@ -329,6 +338,9 @@ export default function Production() {
   async function handleUpdateProgress(e) {
     e.preventDefault();
     if (!progressTarget) return;
+    if (voiceUpdatePending && !window.confirm(t('Confirm this voice-entered quantity before saving?'))) {
+      return;
+    }
     setProgressError('');
     setSavingProgress(true);
     try {
@@ -337,6 +349,7 @@ export default function Production() {
       });
       setFeedback({ type: 'success', text: 'Work progress updated.' });
       setProgressTarget(null);
+      setVoiceUpdatePending(false);
       if (detailData?.production?._id) {
         await openPlanDetails(detailData.production._id);
       }
@@ -346,6 +359,76 @@ export default function Production() {
     } finally {
       setSavingProgress(false);
     }
+  }
+
+  function openProgressUpdate(assignment) {
+    setProgressTarget(assignment);
+    setProgressValue(String(assignment.completedQuantity ?? 0));
+    setProgressError('');
+    setVoiceError('');
+    setVoiceTranscript('');
+    setVoiceUpdatePending(false);
+  }
+
+  function closeProgressUpdate() {
+    recognitionRef.current?.stop();
+    setVoiceListening(false);
+    setProgressTarget(null);
+    setVoiceUpdatePending(false);
+    setVoiceTranscript('');
+    setVoiceError('');
+  }
+
+  function startTamilVoiceInput() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setVoiceError(t('Tamil voice input is not supported in this browser.'));
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'ta-IN';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognitionRef.current = recognition;
+    setVoiceError('');
+    setVoiceTranscript('');
+
+    recognition.onstart = () => setVoiceListening(true);
+    recognition.onend = () => setVoiceListening(false);
+    recognition.onerror = () => {
+      setVoiceError(t('Tamil voice recognition failed. Please try again or enter the quantity manually.'));
+      setVoiceListening(false);
+    };
+    recognition.onresult = (event) => {
+      const transcript = event.results[0][0].transcript.trim();
+      setVoiceTranscript(transcript);
+      const tamilDigits = '௦௧௨௩௪௫௬௭௮௯';
+      const digitValue = transcript
+        .replace(/[௦-௯]/g, (digit) => String(tamilDigits.indexOf(digit)))
+        .match(/\d+/)?.[0];
+      const tamilNumbers = [
+        ['நூறு', 100], ['தொண்ணூறு', 90], ['எண்பது', 80], ['எழுபது', 70],
+        ['அறுபது', 60], ['ஐம்பது', 50], ['நாற்பது', 40], ['முப்பது', 30],
+        ['இருபது', 20], ['பத்தொன்பது', 19], ['பதினெட்டு', 18], ['பதினேழு', 17],
+        ['பதினாறு', 16], ['பதினைந்து', 15], ['பதினான்கு', 14], ['பதின்மூன்று', 13],
+        ['பன்னிரண்டு', 12], ['பதினொன்று', 11], ['பத்து', 10], ['ஒன்பது', 9],
+        ['எட்டு', 8], ['ஏழு', 7], ['ஆறு', 6], ['ஐந்து', 5], ['நான்கு', 4],
+        ['மூன்று', 3], ['இரண்டு', 2], ['ஒன்று', 1], ['பூஜ்ஜியம்', 0],
+      ];
+      const spokenNumber = tamilNumbers.find(([word]) => transcript.includes(word))?.[1];
+      const quantity = digitValue ?? spokenNumber;
+
+      if (quantity === undefined) {
+        setVoiceError(t('Could not detect a completed quantity. Please say a number or enter it manually.'));
+        return;
+      }
+
+      setProgressValue(String(quantity));
+      setVoiceUpdatePending(true);
+    };
+
+    recognition.start();
   }
 
   const totalAssignedInDetail = (detailData?.assignments || []).reduce(
@@ -687,9 +770,7 @@ export default function Production() {
                                 : 'Update completed units'
                             }
                             onClick={() => {
-                              setProgressTarget(asg);
-                              setProgressValue(String(asg.completedQuantity ?? 0));
-                              setProgressError('');
+                              openProgressUpdate(asg);
                             }}
                           >
                             Update Units
@@ -800,9 +881,7 @@ export default function Production() {
                                     : 'Update completed units'
                                 }
                                 onClick={() => {
-                                  setProgressTarget(asg);
-                                  setProgressValue(String(asg.completedQuantity ?? 0));
-                                  setProgressError('');
+                                  openProgressUpdate(asg);
                                 }}
                               >
                                 Update Units
@@ -1164,9 +1243,7 @@ export default function Production() {
                           size="sm"
                           variant="secondary"
                           onClick={() => {
-                            setProgressTarget(asg);
-                            setProgressValue(String(asg.completedQuantity));
-                            setProgressError('');
+                            openProgressUpdate(asg);
                           }}
                         >
                           Log
@@ -1204,7 +1281,7 @@ export default function Production() {
       {/* Update Completed Units Modal */}
       <Modal
         isOpen={Boolean(progressTarget)}
-        onClose={() => setProgressTarget(null)}
+        onClose={closeProgressUpdate}
         title="Log Completed Craft Units"
         size="sm"
       >
@@ -1221,18 +1298,48 @@ export default function Production() {
             <label className="block text-xs font-medium text-[#78716C] mb-1">
               Total Completed Units
             </label>
-            <input
-              type="number"
-              min="0"
-              max={progressTarget?.assignedQuantity}
-              required
-              value={progressValue}
-              onChange={(e) => setProgressValue(e.target.value)}
-              className={inputClass}
-            />
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min="0"
+                max={progressTarget?.assignedQuantity}
+                required
+                value={progressValue}
+                onChange={(e) => {
+                  setProgressValue(e.target.value);
+                  setVoiceUpdatePending(false);
+                }}
+                className={inputClass}
+              />
+              <button
+                type="button"
+                onClick={voiceListening ? () => recognitionRef.current?.stop() : startTamilVoiceInput}
+                className="shrink-0 p-2.5 rounded-xl border border-[#E3D8C8] bg-white text-[#8B4513] hover:bg-[#F0E9DC] cursor-pointer"
+                aria-label={voiceListening ? 'Stop voice input' : 'Start Tamil voice input'}
+                title={voiceListening ? 'Stop voice input' : 'Start Tamil voice input'}
+              >
+                {voiceListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              </button>
+            </div>
+            {voiceListening && (
+              <p className="mt-2 text-xs text-[#8B4513]" role="status">
+                Listening for Tamil voice input...
+              </p>
+            )}
+            {voiceTranscript && (
+              <p className="mt-2 text-xs text-[#78716C]">
+                Recognized speech: <span className="text-[#292524]">{voiceTranscript}</span>
+              </p>
+            )}
+            {voiceError && <p className="mt-2 text-xs text-[#DC2626]">{voiceError}</p>}
+            {voiceUpdatePending && (
+              <p className="mt-2 text-xs font-medium text-[#8B4513]">
+                {t('Confirm this voice-entered quantity before saving?')}
+              </p>
+            )}
           </div>
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setProgressTarget(null)}>
+            <Button variant="secondary" onClick={closeProgressUpdate}>
               Cancel
             </Button>
             <Button type="submit" loading={savingProgress}>

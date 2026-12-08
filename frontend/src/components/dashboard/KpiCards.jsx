@@ -10,9 +10,11 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import { formatCurrency } from '../../utils/formatters';
+import { useTranslation } from 'react-i18next';
+import { formatCurrency, formatNumber } from '../../utils/formatters';
 
 export default function KpiCards({ overview }) {
+  const { t } = useTranslation();
   const cards = [
     {
       label: 'Total Orders',
@@ -51,7 +53,7 @@ export default function KpiCards({ overview }) {
     },
     {
       label: 'Raw Material Stock',
-      value: `${Math.round(overview.rawMaterialStock ?? 0).toLocaleString('en-IN')} units`,
+      value: `${formatNumber(Math.round(overview.rawMaterialStock ?? 0))} ${t('units')}`,
       icon: Boxes,
       tone: 'text-[#8B4513]',
       badgeBg: 'bg-[#D4A373]/25',
@@ -96,7 +98,7 @@ export default function KpiCards({ overview }) {
             className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm hover:border-[#D4A373] transition-colors flex flex-col justify-between"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#78716C] leading-tight">{card.label}</span>
+              <span className="text-xs font-medium text-[#78716C] leading-tight">{t(card.label)}</span>
               <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${card.badgeBg}`}>
                 <Icon className={`w-4 h-4 ${card.tone}`} />
               </div>
