@@ -2,6 +2,8 @@ import { AlertCircle, CheckCircle2, Lock, Mail, Phone, User } from 'lucide-react
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import Button from '../../components/common/Button';
+import LanguageSwitcher from '../../components/common/LanguageSwitcher';
+import TranslationTree from '../../components/common/TranslationTree';
 import { useAuth } from '../../hooks/useAuth';
 import { KOTTRAVAI_LOGO } from '../../utils/productImages';
 
@@ -65,8 +67,12 @@ export default function Register() {
   }
 
   return (
+    <TranslationTree>
     <div className="min-h-screen bg-[#F5F0E6] flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-sm p-6 sm:p-8">
+        <div className="flex justify-end mb-4">
+          <LanguageSwitcher />
+        </div>
         <div className="text-center">
           <img
             src={KOTTRAVAI_LOGO}
@@ -218,5 +224,6 @@ export default function Register() {
         )}
       </div>
     </div>
+    </TranslationTree>
   );
 }

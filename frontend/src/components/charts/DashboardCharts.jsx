@@ -8,6 +8,7 @@ import {
   Tooltip,
 } from 'chart.js';
 import { Bar, Doughnut, Pie } from 'react-chartjs-2';
+import { useTranslation } from 'react-i18next';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend);
 
@@ -23,6 +24,7 @@ const PIE_COLORS = [
 ];
 
 function ChartCard({ title, subtitle, empty, children }) {
+  const { t } = useTranslation();
   return (
     <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col">
       <div className="mb-3">
@@ -32,7 +34,7 @@ function ChartCard({ title, subtitle, empty, children }) {
       <div className="h-60 relative">
         {empty ? (
           <div className="h-full flex items-center justify-center text-xs text-[#78716C]">
-            No data recorded yet
+            {t('No data recorded yet')}
           </div>
         ) : (
           children
@@ -43,6 +45,7 @@ function ChartCard({ title, subtitle, empty, children }) {
 }
 
 export default function DashboardCharts({ salesData, productionData }) {
+  const { t } = useTranslation();
   const monthlySales = salesData?.monthlySales || [];
   const orderStatuses = salesData?.orderStatusBreakdown || [];
   const productionProgress = productionData?.productionProgress || [];
@@ -79,8 +82,8 @@ export default function DashboardCharts({ salesData, productionData }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
       <ChartCard
-        title="Monthly Revenue"
-        subtitle="Kottravai order value aggregated by month (₹)"
+        title={t('Monthly Revenue')}
+        subtitle={t('Kottravai order value aggregated by month (₹)')}
         empty={monthlySales.length === 0}
       >
         <Bar
@@ -89,7 +92,7 @@ export default function DashboardCharts({ salesData, productionData }) {
             labels: monthlySales.map((m) => m.month),
             datasets: [
               {
-                label: 'Revenue (₹)',
+                label: t('Revenue (₹)'),
                 data: monthlySales.map((m) => m.totalSales),
                 backgroundColor: '#8B4513',
                 borderRadius: 6,
@@ -100,14 +103,14 @@ export default function DashboardCharts({ salesData, productionData }) {
       </ChartCard>
 
       <ChartCard
-        title="Order Status Breakdown"
-        subtitle="Distribution across Kottravai order stages"
+        title={t('Order Status Breakdown')}
+        subtitle={t('Distribution across Kottravai order stages')}
         empty={orderStatuses.length === 0}
       >
         <Pie
           options={baseCircleOptions}
           data={{
-            labels: orderStatuses.map((s) => s.status),
+            labels: orderStatuses.map((s) => t(s.status)),
             datasets: [
               {
                 data: orderStatuses.map((s) => s.count),
@@ -121,8 +124,8 @@ export default function DashboardCharts({ salesData, productionData }) {
       </ChartCard>
 
       <ChartCard
-        title="Production Overview"
-        subtitle="Planned vs completed units per Kottravai batch"
+        title={t('Production Overview')}
+        subtitle={t('Planned vs completed units per Kottravai batch')}
         empty={productionProgress.length === 0}
       >
         <Bar
@@ -131,13 +134,13 @@ export default function DashboardCharts({ salesData, productionData }) {
             labels: productionProgress.map((p) => p.planNumber),
             datasets: [
               {
-                label: 'Planned',
+                label: t('Planned'),
                 data: productionProgress.map((p) => p.plannedQuantity),
                 backgroundColor: '#D4A373',
                 borderRadius: 4,
               },
               {
-                label: 'Completed',
+                label: t('Completed'),
                 data: productionProgress.map((p) => p.completedQuantity),
                 backgroundColor: '#52796F',
                 borderRadius: 4,
@@ -148,8 +151,8 @@ export default function DashboardCharts({ salesData, productionData }) {
       </ChartCard>
 
       <ChartCard
-        title="Artisan Craft Output"
-        subtitle="Assigned vs completed handcrafted units"
+        title={t('Artisan Craft Output')}
+        subtitle={t('Assigned vs completed handcrafted units')}
         empty={artisanProductivity.length === 0}
       >
         <Bar
@@ -158,13 +161,13 @@ export default function DashboardCharts({ salesData, productionData }) {
             labels: artisanProductivity.map((a) => a.name),
             datasets: [
               {
-                label: 'Assigned',
+                label: t('Assigned'),
                 data: artisanProductivity.map((a) => a.assignedQuantity),
                 backgroundColor: '#D4A373',
                 borderRadius: 4,
               },
               {
-                label: 'Completed',
+                label: t('Completed'),
                 data: artisanProductivity.map((a) => a.completedQuantity),
                 backgroundColor: '#8B4513',
                 borderRadius: 4,
@@ -175,8 +178,8 @@ export default function DashboardCharts({ salesData, productionData }) {
       </ChartCard>
 
       <ChartCard
-        title="Raw Material Stock vs Minimum"
-        subtitle="Natural craft inputs against reorder thresholds"
+        title={t('Raw Material Stock vs Minimum')}
+        subtitle={t('Natural craft inputs against reorder thresholds')}
         empty={inventoryStock.length === 0}
       >
         <Bar
@@ -185,13 +188,13 @@ export default function DashboardCharts({ salesData, productionData }) {
             labels: inventoryStock.map((m) => m.name),
             datasets: [
               {
-                label: 'Available',
+                label: t('Available'),
                 data: inventoryStock.map((m) => m.availableStock),
                 backgroundColor: '#52796F',
                 borderRadius: 4,
               },
               {
-                label: 'Minimum',
+                label: t('Minimum'),
                 data: inventoryStock.map((m) => m.minimumStock),
                 backgroundColor: '#D97706',
                 borderRadius: 4,
@@ -202,14 +205,14 @@ export default function DashboardCharts({ salesData, productionData }) {
       </ChartCard>
 
       <ChartCard
-        title="Quality Inspection Results"
-        subtitle="Accepted vs rework/rejected handcrafted units"
+        title={t('Quality Inspection Results')}
+        subtitle={t('Accepted vs rework/rejected handcrafted units')}
         empty={quality.accepted + quality.rejected === 0}
       >
         <Doughnut
           options={baseCircleOptions}
           data={{
-            labels: ['Accepted', 'Rejected'],
+            labels: [t('Accepted'), t('Rejected')],
             datasets: [
               {
                 data: [quality.accepted, quality.rejected],

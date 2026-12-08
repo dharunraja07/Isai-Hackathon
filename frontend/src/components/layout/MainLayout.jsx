@@ -8,14 +8,17 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import TranslationTree from '../common/TranslationTree';
 import Navbar from './Navbar';
 import Sidebar from './Sidebar';
 
 export default function MainLayout({ title, children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const { t } = useTranslation();
   const { user } = useAuth();
   const isArtisan = user?.role === 'Artisan';
 
@@ -45,39 +48,43 @@ export default function MainLayout({ title, children }) {
       <div className="flex-1 flex flex-col min-w-0">
         <Navbar title={title} onMenuClick={() => setSidebarOpen(true)} />
         <main className="flex-1 p-3.5 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
-          {children}
+          <TranslationTree>{children}</TranslationTree>
         </main>
       </div>
 
       <nav
-        aria-label="Mobile quick navigation"
+        aria-label={t('Mobile quick navigation')}
         className="fixed bottom-0 inset-x-0 z-20 bg-[#FFFCF5] border-t border-[#E3D8C8] grid grid-cols-5 lg:hidden shadow-[0_-2px_10px_rgba(41,37,36,0.06)]"
       >
-        {mobileQuickLinks.map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) =>
-                `flex flex-col items-center justify-center py-2 px-1 text-[11px] font-medium transition ${
-                  isActive ? 'text-[#8B4513]' : 'text-[#78716C]'
-                }`
-              }
+        <TranslationTree>
+          <>
+            {mobileQuickLinks.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) =>
+                    `flex flex-col items-center justify-center py-2 px-1 text-[11px] font-medium transition ${
+                      isActive ? 'text-[#8B4513]' : 'text-[#78716C]'
+                    }`
+                  }
+                >
+                  <Icon className="w-5 h-5 mb-0.5" />
+                  <span className="truncate max-w-full">{item.label}</span>
+                </NavLink>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="flex flex-col items-center justify-center py-2 px-1 text-[11px] font-medium text-[#78716C] cursor-pointer"
             >
-              <Icon className="w-5 h-5 mb-0.5" />
-              <span className="truncate max-w-full">{item.label}</span>
-            </NavLink>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setSidebarOpen(true)}
-          className="flex flex-col items-center justify-center py-2 px-1 text-[11px] font-medium text-[#78716C] cursor-pointer"
-        >
-          <Menu className="w-5 h-5 mb-0.5" />
-          <span>More</span>
-        </button>
+              <Menu className="w-5 h-5 mb-0.5" />
+              <span>More</span>
+            </button>
+          </>
+        </TranslationTree>
       </nav>
     </div>
   );

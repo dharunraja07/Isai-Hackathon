@@ -1,11 +1,13 @@
 import { Compass } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import TranslationTree from '../components/common/TranslationTree';
 
 export default function NotFound() {
   const { isAuthenticated } = useAuth();
 
   return (
+    <TranslationTree>
     <div className="min-h-screen bg-[#F5F0E6] flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-8 text-center shadow-sm">
         <div className="mx-auto w-12 h-12 rounded-full bg-[#F0E9DC] flex items-center justify-center text-[#8B4513]">
@@ -26,5 +28,6 @@ export default function NotFound() {
         </Link>
       </div>
     </div>
+    </TranslationTree>
   );
 }

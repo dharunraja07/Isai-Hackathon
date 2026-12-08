@@ -2,6 +2,8 @@ import { AlertCircle, Eye, EyeOff, Lock, Mail, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Button from '../../components/common/Button';
+import LanguageSwitcher from '../../components/common/LanguageSwitcher';
+import TranslationTree from '../../components/common/TranslationTree';
 import Modal from '../../components/common/Modal';
 import { useAuth } from '../../hooks/useAuth';
 import { KOTTRAVAI_HERO, KOTTRAVAI_LOGO } from '../../utils/productImages';
@@ -67,6 +69,7 @@ export default function Login() {
   }
 
   return (
+    <TranslationTree>
     <div className="min-h-screen bg-[#F5F0E6] flex flex-col lg:flex-row">
       {/* Left Heritage Showcase */}
       <div className="relative lg:w-1/2 min-h-[260px] lg:min-h-screen flex flex-col justify-between p-6 sm:p-10 lg:p-14 overflow-hidden bg-[#292524] text-[#FFFCF5]">
@@ -113,6 +116,9 @@ export default function Login() {
       {/* Right Login Form */}
       <div className="flex-1 flex items-center justify-center p-4 sm:p-8 lg:p-12">
         <div className="w-full max-w-md bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-sm p-6 sm:p-8">
+          <div className="flex justify-end mb-4">
+            <LanguageSwitcher />
+          </div>
           <div>
             <h2 className="text-2xl font-bold text-[#292524]">Welcome back</h2>
             <p className="mt-1 text-sm text-[#78716C]">
@@ -253,5 +259,6 @@ export default function Login() {
         </div>
       </Modal>
     </div>
+    </TranslationTree>
   );
 }

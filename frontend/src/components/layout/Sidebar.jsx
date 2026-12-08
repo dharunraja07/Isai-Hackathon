@@ -22,6 +22,7 @@ import {
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import TranslationTree from '../common/TranslationTree';
 import { KOTTRAVAI_LOGO } from '../../utils/productImages';
 
 const MENU_GROUPS = [
@@ -110,6 +111,7 @@ export default function Sidebar({ isOpen, onClose, collapsed, onToggleCollapse }
   }
 
   return (
+    <TranslationTree>
     <>
       {isOpen && (
         <div
@@ -235,5 +237,6 @@ export default function Sidebar({ isOpen, onClose, collapsed, onToggleCollapse }
         </div>
       </aside>
     </>
+    </TranslationTree>
   );
 }
