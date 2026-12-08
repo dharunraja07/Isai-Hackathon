@@ -103,6 +103,52 @@ export async function getArtisanById(req, res, next) {
   }
 }
 
+export async function getMyArtisanProfile(req, res, next) {
+  try {
+    const artisan = await Artisan.findOne({ user: req.user._id }).populate('user', 'email role');
+    if (!artisan) {
+      return res.status(404).json({
+        success: false,
+        message: 'No artisan profile is linked to this user account.',
+        data: null,
+      });
+    }
+
+    const [assignments, attendance, payments] = await Promise.all([
+      WorkAssignment.find({ artisan: artisan._id })
+        .populate({
+          path: 'production',
+          select: 'planNumber status product',
+          populate: { path: 'product', select: 'name unit' },
+        })
+        .sort({ createdAt: -1 }),
+      Attendance.find({ artisan: artisan._id }).sort({ date: -1 }).limit(30),
+      Payment.find({ artisan: artisan._id }).sort({ createdAt: -1 }).limit(20),
+    ]);
+
+    const totalAssigned = assignments.reduce((s, a) => s + a.assignedQuantity, 0);
+    const totalCompleted = assignments.reduce((s, a) => s + a.completedQuantity, 0);
+
+    return res.status(200).json({
+      success: true,
+      message: 'My artisan profile retrieved successfully',
+      data: {
+        artisan,
+        performance: {
+          assignmentCount: assignments.length,
+          totalAssigned,
+          totalCompleted,
+        },
+        assignments,
+        attendance,
+        payments,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function createArtisan(req, res, next) {
   try {
     const validation = validateArtisanInput(req.body);

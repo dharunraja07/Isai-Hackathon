@@ -232,6 +232,53 @@ export async function getPayments(req, res, next) {
   }
 }
 
+export async function getPaymentById(req, res, next) {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid payment ID.',
+        data: null,
+      });
+    }
+
+    const payment = await Payment.findById(req.params.id)
+      .populate('artisan', 'name phone paymentType dailyWage artisanCode user')
+      .populate({
+        path: 'workAssignment',
+        select: 'assignedQuantity completedQuantity ratePerUnit production',
+        populate: { path: 'production', select: 'planNumber' },
+      });
+
+    if (!payment) {
+      return res.status(404).json({
+        success: false,
+        message: 'Payment not found.',
+        data: null,
+      });
+    }
+
+    if (req.user.role === 'Artisan') {
+      const profile = await Artisan.findOne({ user: req.user._id }).select('_id');
+      if (!profile || String(payment.artisan?._id || payment.artisan) !== String(profile._id)) {
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied. You can only view your own payment records.',
+          data: null,
+        });
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Payment retrieved successfully',
+      data: { payment },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function previewWageCalculation(req, res, next) {
   try {
     const validation = validatePaymentInput(req.body);

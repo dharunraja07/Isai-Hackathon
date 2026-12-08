@@ -59,6 +59,39 @@ export async function getPurchaseOrders(req, res, next) {
   }
 }
 
+export async function getPurchaseOrderById(req, res, next) {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid purchase order ID.',
+        data: null,
+      });
+    }
+
+    const purchaseOrder = await PurchaseOrder.findById(req.params.id)
+      .populate('supplier', 'name phone email address materialsSupplied')
+      .populate('items.material', 'name unit availableStock minimumStock')
+      .populate('createdBy', 'name role');
+
+    if (!purchaseOrder) {
+      return res.status(404).json({
+        success: false,
+        message: 'Purchase order not found.',
+        data: null,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Purchase order retrieved successfully',
+      data: { purchaseOrder },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function createPurchaseOrder(req, res, next) {
   try {
     const validation = validatePurchaseOrderInput(req.body);
@@ -71,6 +104,25 @@ export async function createPurchaseOrder(req, res, next) {
     }
 
     const { supplier, items, orderDate, expectedDeliveryDate, notes } = validation.data;
+
+    const rawClientRequestId =
+      typeof req.body?.clientRequestId === 'string' && req.body.clientRequestId.trim()
+        ? req.body.clientRequestId.trim()
+        : undefined;
+
+    if (rawClientRequestId) {
+      const existingPo = await PurchaseOrder.findOne({
+        createdBy: req.user._id,
+        clientRequestId: rawClientRequestId,
+      }).populate('supplier', 'name phone email');
+      if (existingPo) {
+        return res.status(200).json({
+          success: true,
+          message: 'Purchase order already created for this clientRequestId',
+          data: { purchaseOrder: existingPo, deduplicated: true },
+        });
+      }
+    }
 
     const supplierDoc = await Supplier.findById(supplier);
     if (!supplierDoc) {
@@ -132,6 +184,7 @@ export async function createPurchaseOrder(req, res, next) {
       status: initialStatus,
       notes,
       createdBy: req.user._id,
+      ...(rawClientRequestId ? { clientRequestId: rawClientRequestId } : {}),
     });
 
     await purchaseOrder.populate('supplier', 'name phone email');

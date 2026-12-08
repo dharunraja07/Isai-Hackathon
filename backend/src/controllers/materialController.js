@@ -75,6 +75,43 @@ export async function getMaterials(req, res, next) {
   }
 }
 
+export async function getMaterialById(req, res, next) {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid raw material ID.',
+        data: null,
+      });
+    }
+
+    const material = await RawMaterial.findById(req.params.id);
+    if (!material) {
+      return res.status(404).json({
+        success: false,
+        message: 'Raw material not found.',
+        data: null,
+      });
+    }
+
+    const recentMovements = await StockMovement.find({ material: material._id })
+      .populate('createdBy', 'name role')
+      .sort({ createdAt: -1 })
+      .limit(20);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Raw material retrieved successfully',
+      data: {
+        material,
+        recentMovements,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function getLowStockMaterials(req, res, next) {
   try {
     const materials = await RawMaterial.find({

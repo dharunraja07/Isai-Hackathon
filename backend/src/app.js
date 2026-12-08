@@ -57,6 +57,7 @@ const aiLimiter = createRateLimiter({
 });
 
 const app = express();
+app.set('trust proxy', 1);
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
