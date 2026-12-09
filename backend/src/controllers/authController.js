@@ -542,6 +542,59 @@ export async function adminUploadUserProfilePicture(req, res, next) {
   }
 }
 
+export async function deleteUser(req, res, next) {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid user ID.',
+        data: null,
+      });
+    }
+
+    if (String(req.params.id) === String(req.user._id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Administrators cannot delete their own account.',
+        data: null,
+      });
+    }
+
+    const result = await runWithTransaction(async (session) => {
+      const user = await User.findById(req.params.id).session(session);
+      if (!user) {
+        const err = new Error('User not found.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      if (user.role === 'Admin') {
+        const err = new Error('Administrator accounts cannot be deleted.');
+        err.statusCode = 403;
+        throw err;
+      }
+
+      if (user.role === 'Artisan') {
+        await Artisan.deleteOne({ user: user._id }).session(session);
+      }
+
+      user.isActive = false;
+      user.approvalStatus = 'Rejected';
+      await user.save(session ? { session } : {});
+      await User.deleteOne({ _id: user._id }).session(session);
+      return { name: user.name, role: user.role };
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `${result.role} "${result.name}" deleted permanently.`,
+      data: null,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function getAllUsers(req, res, next) {
   try {
     const filter = req.user.role === 'Manager' ? { role: 'Artisan' } : {};

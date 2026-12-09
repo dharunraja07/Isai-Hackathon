@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, Pencil, ShieldCheck, UserPlus, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Pencil, ShieldCheck, Trash2, UserPlus, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import Button from '../../components/common/Button';
 import EditProfileModal from '../../components/common/EditProfileModal';
@@ -43,6 +43,8 @@ export default function Users() {
   const [mgrError, setMgrError] = useState('');
   const [actionUserId, setActionUserId] = useState('');
   const [editingUser, setEditingUser] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let ignore = false;
@@ -107,6 +109,28 @@ export default function Users() {
     }
   }
 
+  async function handleDeleteUser() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await api.delete(`/auth/users/${deleteTarget.id}`);
+      setFeedback({
+        type: 'success',
+        text: res.data?.message || `${deleteTarget.role} "${deleteTarget.name}" deleted.`,
+      });
+      setDeleteTarget(null);
+      reloadUsers();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to delete user.',
+      });
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   async function handleReject(userId) {
     setActionUserId(userId);
     try {
@@ -123,6 +147,28 @@ export default function Users() {
       });
     } finally {
       setActionUserId('');
+    }
+  }
+
+  async function handleDeleteUser() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await api.delete(`/auth/users/${deleteTarget.id}`);
+      setFeedback({
+        type: 'success',
+        text: res.data?.message || `${deleteTarget.role} "${deleteTarget.name}" deleted.`,
+      });
+      setDeleteTarget(null);
+      reloadUsers();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to delete user.',
+      });
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -249,6 +295,16 @@ export default function Users() {
                             Deactivate
                           </Button>
                         )}
+                        {isAdmin && u.role !== 'Admin' && (
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={() => setDeleteTarget(u)}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Delete
+                          </Button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -348,6 +404,16 @@ export default function Users() {
                                 Deactivate
                               </Button>
                             )}
+                            {isAdmin && u.role !== 'Admin' && (
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                onClick={() => setDeleteTarget(u)}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Delete
+                              </Button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -440,6 +506,28 @@ export default function Users() {
           reloadUsers();
         }}
       />
+
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title={`Delete ${deleteTarget?.role || 'User'}`}
+        size="sm"
+      >
+        <p className="text-sm text-[#78716C]">
+          Are you sure you want to permanently delete{' '}
+          <span className="font-semibold text-[#292524]">{deleteTarget?.name}</span> (
+          {deleteTarget?.role})? This will remove their login account
+          {deleteTarget?.role === 'Artisan' ? ' and linked Artisan profile' : ''} from the website.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setDeleteTarget(null)}>
+            Cancel
+          </Button>
+          <Button variant="danger" loading={deleting} onClick={handleDeleteUser}>
+            Delete Permanently
+          </Button>
+        </div>
+      </Modal>
     </MainLayout>
   );
 }

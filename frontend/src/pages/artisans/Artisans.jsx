@@ -1,4 +1,4 @@
-import { AlertCircle, Eye, MapPin, Pencil, Plus, Users } from 'lucide-react';
+import { AlertCircle, Eye, MapPin, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import ArtisanAvatar from '../../components/common/ArtisanAvatar';
 import Button from '../../components/common/Button';
@@ -49,6 +49,9 @@ export default function Artisans() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [details, setDetails] = useState(null);
+
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let ignore = false;
@@ -148,6 +151,28 @@ export default function Artisans() {
       // Keep empty state
     } finally {
       setDetailLoading(false);
+    }
+  }
+
+  async function handleDeleteArtisan() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await api.delete(`/artisans/${deleteTarget._id}`);
+      setFeedback({
+        type: 'success',
+        text: res.data?.message || `Artisan "${deleteTarget.name}" deleted.`,
+      });
+      setDeleteTarget(null);
+      triggerReload();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to delete artisan.',
+      });
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -311,6 +336,14 @@ export default function Artisans() {
                     aria-label="Edit artisan"
                   >
                     <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(artisan)}
+                    className="p-2 rounded-xl border border-[#E3D8C8] text-[#78716C] hover:text-[#DC2626] hover:bg-[#DC2626]/10 cursor-pointer"
+                    aria-label="Delete artisan"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -605,6 +638,27 @@ export default function Artisans() {
             </div>
           </div>
         ) : null}
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete Artisan"
+        size="sm"
+      >
+        <p className="text-sm text-[#78716C]">
+          Are you sure you want to permanently delete{' '}
+          <span className="font-semibold text-[#292524]">{deleteTarget?.name}</span>? This will
+          remove their artisan profile and linked login account from the website.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setDeleteTarget(null)}>
+            Cancel
+          </Button>
+          <Button variant="danger" loading={deleting} onClick={handleDeleteArtisan}>
+            Delete Permanently
+          </Button>
+        </div>
       </Modal>
     </MainLayout>
   );

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   createArtisan,
+  deleteArtisan,
   getArtisanById,
   getArtisans,
   getMyArtisanProfile,
@@ -15,6 +16,6 @@ router.get('/me', protect, authorizeRoles('Artisan', 'Admin', 'Manager'), getMyA
 router.use(protect, authorizeRoles('Admin', 'Manager'));
 
 router.route('/').get(getArtisans).post(createArtisan);
-router.route('/:id').get(getArtisanById).put(updateArtisan);
+router.route('/:id').get(getArtisanById).put(updateArtisan).delete(deleteArtisan);
 
 export default router;

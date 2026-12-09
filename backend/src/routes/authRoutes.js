@@ -5,6 +5,7 @@ import {
   adminUploadUserProfilePicture,
   approveUser,
   createManager,
+  deleteUser,
   getAllUsers,
   getMe,
   login,
@@ -38,6 +39,7 @@ router.post('/me/profile-picture', protect, upload.single('image'), uploadProfil
 router.get('/users', protect, authorizeRoles('Admin', 'Manager'), getAllUsers);
 router.post('/managers', protect, authorizeRoles('Admin'), createManager);
 router.patch('/users/:id', protect, authorizeRoles('Admin'), adminUpdateUserProfile);
+router.delete('/users/:id', protect, authorizeRoles('Admin'), deleteUser);
 router.post(
   '/users/:id/profile-picture',
   protect,

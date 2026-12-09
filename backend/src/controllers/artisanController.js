@@ -333,3 +333,44 @@ export async function updateArtisan(req, res, next) {
     next(error);
   }
 }
+
+export async function deleteArtisan(req, res, next) {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid artisan ID.',
+        data: null,
+      });
+    }
+
+    const deletedName = await runWithTransaction(async (session) => {
+      const artisan = await Artisan.findById(req.params.id).session(session);
+      if (!artisan) {
+        const err = new Error('Artisan not found.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      if (artisan.user) {
+        await User.findByIdAndUpdate(
+          artisan.user,
+          { $set: { isActive: false, approvalStatus: 'Rejected' } },
+          { session }
+        );
+        await User.deleteOne({ _id: artisan.user, role: 'Artisan' }).session(session);
+      }
+
+      await Artisan.deleteOne({ _id: artisan._id }).session(session);
+      return artisan.name;
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Artisan "${deletedName}" deleted permanently.`,
+      data: null,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
