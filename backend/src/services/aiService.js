@@ -11,6 +11,58 @@ import RawMaterial from '../models/RawMaterial.js';
 import StockMovement from '../models/StockMovement.js';
 import WorkAssignment from '../models/WorkAssignment.js';
 
+const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+const CHAT_MAX_OUTPUT_TOKENS = 300;
+const BRIEFING_MAX_OUTPUT_TOKENS = 120;
+const MAX_HISTORY_TURNS = 4;
+const MAX_HISTORY_CHARS = 240;
+
+class TtlCache {
+  constructor(ttlMs, maxEntries = 200) {
+    this.ttlMs = ttlMs;
+    this.maxEntries = maxEntries;
+    this.store = new Map();
+  }
+
+  get(key) {
+    const entry = this.store.get(key);
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt) {
+      this.store.delete(key);
+      return null;
+    }
+    return entry.value;
+  }
+
+  set(key, value) {
+    if (this.store.size >= this.maxEntries) {
+      const oldestKey = this.store.keys().next().value;
+      if (oldestKey !== undefined) this.store.delete(oldestKey);
+    }
+    this.store.set(key, { value, expiresAt: Date.now() + this.ttlMs });
+  }
+
+  clear() {
+    this.store.clear();
+  }
+}
+
+const chatCache = new TtlCache(2 * 60 * 1000, 200);
+const briefingCache = new TtlCache(5 * 60 * 1000, 100);
+const inventoryForecastCache = new TtlCache(3 * 60 * 1000, 20);
+const demandForecastCache = new TtlCache(5 * 60 * 1000, 20);
+
+let geminiCooldownUntil = 0;
+
+export function resetAiServiceStateForTests() {
+  chatCache.clear();
+  briefingCache.clear();
+  inventoryForecastCache.clear();
+  demandForecastCache.clear();
+  geminiCooldownUntil = 0;
+}
+
 function getAiServiceUrl() {
   return (process.env.AI_SERVICE_URL || 'http://localhost:8000').replace(/\/+$/, '');
 }
@@ -23,7 +75,7 @@ async function callPythonAiService(path, body) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(5000),
     });
   } catch (err) {
     const error = new Error(
@@ -43,6 +95,11 @@ async function callPythonAiService(path, body) {
 }
 
 export async function getInventoryForecastFromAi() {
+  const cached = inventoryForecastCache.get('default');
+  if (cached) {
+    return { ...cached, cached: true };
+  }
+
   const lookbackDays = 30;
   const since = new Date();
   since.setDate(since.getDate() - lookbackDays);
@@ -67,7 +124,7 @@ export async function getInventoryForecastFromAi() {
     }
   }
 
-  return callPythonAiService('/forecast/inventory', {
+  const forecastResult = await callPythonAiService('/forecast/inventory', {
     materials: materials.map((m) => ({
       id: String(m._id),
       name: m.name,
@@ -86,9 +143,18 @@ export async function getInventoryForecastFromAi() {
     lookback_days: lookbackDays,
     target_buffer_days: 14,
   });
+
+  inventoryForecastCache.set('default', forecastResult);
+  return forecastResult;
 }
 
 export async function getDemandForecastFromAi(forecastMonths = 3) {
+  const cacheKey = String(forecastMonths);
+  const cached = demandForecastCache.get(cacheKey);
+  if (cached) {
+    return { ...cached, cached: true };
+  }
+
   const twoYearsAgo = new Date();
   twoYearsAgo.setMonth(twoYearsAgo.getMonth() - 24);
 
@@ -106,10 +172,13 @@ export async function getDemandForecastFromAi(forecastMonths = 3) {
     total_quantity: (ord.items || []).reduce((sum, i) => sum + Number(i.quantity || 0), 0),
   }));
 
-  return callPythonAiService('/forecast/demand', {
+  const demandResult = await callPythonAiService('/forecast/demand', {
     orders: orderPoints,
     forecast_months: forecastMonths,
   });
+
+  demandForecastCache.set(cacheKey, demandResult);
+  return demandResult;
 }
 
 export async function getArtisanRecommendationsFromAi(productionId) {
@@ -622,7 +691,38 @@ function formatDeterministicFallback(context, language = 'en') {
   return lines.join('\n');
 }
 
-export async function askGeminiErpAssistant({ question, user, language = 'en' }) {
+function compactHistory(history = []) {
+  if (!Array.isArray(history) || history.length === 0) return [];
+  return history
+    .slice(-MAX_HISTORY_TURNS)
+    .filter((entry) => entry && typeof entry.text === 'string' && entry.text.trim())
+    .map((entry) => ({
+      role: entry.role === 'assistant' ? 'assistant' : 'user',
+      text: entry.text.trim().slice(0, MAX_HISTORY_CHARS),
+    }));
+}
+
+function parseRetryAfterSeconds(response) {
+  const raw = response?.headers?.get?.('retry-after');
+  const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+  if (Number.isFinite(parsed) && parsed > 0) {
+    return Math.min(300, Math.max(15, parsed));
+  }
+  return 60;
+}
+
+export async function askGeminiErpAssistant({ question, user, language = 'en', history = [] }) {
+  const normalizedQuestion = question.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 500);
+  const trimmedHistory = compactHistory(history);
+  const historyKey = trimmedHistory.map((h) => `${h.role}:${h.text}`).join('|');
+  const userScope = user.role === 'Artisan' ? String(user._id) : 'cluster';
+  const cacheKey = `${user.role}:${userScope}:${language}:${normalizedQuestion}:${historyKey}`;
+
+  const cached = chatCache.get(cacheKey);
+  if (cached) {
+    return { ...cached, cached: true };
+  }
+
   const intents = detectIntents(question);
   const authorizedData = await gatherAuthorizedErpContext(intents, user);
 
@@ -637,48 +737,81 @@ export async function askGeminiErpAssistant({ question, user, language = 'en' })
           ? 'GEMINI_API_KEY அமைக்கப்படவில்லை. சரிபார்க்கப்பட்ட ERP சுருக்கம் காட்டப்படுகிறது.'
           : 'GEMINI_API_KEY is not set in backend/.env. Showing direct verified ERP summary.',
       data: authorizedData,
+      cached: false,
     };
   }
 
-  const responseLanguage =
-    language === 'ta' ? 'Tamil (தமிழ்)' : 'English';
+  if (Date.now() < geminiCooldownUntil) {
+    return {
+      answer: formatDeterministicFallback(authorizedData, language),
+      intents,
+      source: 'erp-data-fallback',
+      upstreamRateLimited: true,
+      note:
+        language === 'ta'
+          ? 'Gemini AI வரம்பு தற்காலிகமாக எட்டப்பட்டது. நேரடி ERP சுருக்கம் காட்டப்படுகிறது.'
+          : 'Gemini AI quota is temporarily busy. Showing direct verified ERP summary without retrying.',
+      data: authorizedData,
+      cached: false,
+    };
+  }
+
+  const responseLanguage = language === 'ta' ? 'Tamil (தமிழ்)' : 'English';
   const systemPrompt =
-    'You are ArtisanERP Assistant for a village-level artisan cluster. ' +
-    'Answer ONLY using the verified JSON data provided below. ' +
-    'Do not invent figures, do not claim database write capability, and clearly state if a figure is 0 or empty. ' +
-    `Respond entirely in ${responseLanguage}. ` +
-    'Use INR (₹) for currency and keep the response concise and actionable.';
+    'You are ArtisanERP Assistant. Answer ONLY using the verified JSON below. ' +
+    `Never invent numbers. Respond concisely in ${responseLanguage} using INR (₹).`;
+
+  const historyBlock =
+    trimmedHistory.length > 0
+      ? `\nRecent Context:\n${trimmedHistory.map((m) => `${m.role}: ${m.text}`).join('\n')}`
+      : '';
 
   try {
-    const response = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': geminiApiKey,
+    const response = await fetch(GEMINI_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': geminiApiKey,
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `${systemPrompt}\nERP Data:${JSON.stringify(authorizedData)}${historyBlock}\nQuestion: ${question.trim().slice(0, 500)}`,
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,
+          temperature: 0.2,
         },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
-                  text: `${systemPrompt}\n\nVerified ERP Data:\n${JSON.stringify(
-                    authorizedData,
-                    null,
-                    2
-                  )}\n\nUser Question: ${question}`,
-                },
-              ],
-            },
-          ],
-        }),
-        signal: AbortSignal.timeout(12000),
-      }
-    );
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
 
-    const payload = await response.json();
+    if (response.status === 429) {
+      const cooldownSec = parseRetryAfterSeconds(response);
+      geminiCooldownUntil = Date.now() + cooldownSec * 1000;
+      console.warn(`[AI] Gemini API returned 429; cooling down for ${cooldownSec}s.`);
+      return {
+        answer: formatDeterministicFallback(authorizedData, language),
+        intents,
+        source: 'erp-data-fallback',
+        upstreamRateLimited: true,
+        retryAfterSeconds: cooldownSec,
+        note:
+          language === 'ta'
+            ? `Gemini AI வரம்பு எட்டப்பட்டது. ${cooldownSec} வினாடிகளுக்கு நேரடி ERP சுருக்கம் காட்டப்படுகிறது.`
+            : `Gemini API rate limit reached. Showing verified ERP summary (cooling down for ${cooldownSec}s).`,
+        data: authorizedData,
+        cached: false,
+      };
+    }
+
+    const payload = await response.json().catch(() => null);
     const text = payload?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
 
     if (!response.ok || !text) {
@@ -692,16 +825,20 @@ export async function askGeminiErpAssistant({ question, user, language = 'en' })
             : payload?.error?.message ||
               'Gemini API could not be reached. Showing verified ERP summary instead.',
         data: authorizedData,
+        cached: false,
       };
     }
 
-    return {
+    const result = {
       answer: text,
       intents,
-      source: 'gemini-3.5-flash-lite',
+      source: GEMINI_MODEL,
       note: null,
       data: authorizedData,
+      cached: false,
     };
+    chatCache.set(cacheKey, result);
+    return result;
   } catch (err) {
     return {
       answer: formatDeterministicFallback(authorizedData, language),
@@ -712,11 +849,20 @@ export async function askGeminiErpAssistant({ question, user, language = 'en' })
           ? 'Gemini API கோரிக்கை தோல்வியடைந்தது. சரிபார்க்கப்பட்ட ERP சுருக்கம் காட்டப்படுகிறது.'
           : `Gemini API request failed (${err.message}). Showing verified ERP summary instead.`,
       data: authorizedData,
+      cached: false,
     };
   }
 }
 
-export async function getDailyBriefingFromAi({ user }) {
+export async function getDailyBriefingFromAi({ user, forceRefresh = false }) {
+  const cacheKey = `${user.role}:${user.role === 'Artisan' ? String(user._id) : 'cluster'}`;
+  if (!forceRefresh) {
+    const cached = briefingCache.get(cacheKey);
+    if (cached) {
+      return { ...cached, cached: true };
+    }
+  }
+
   const generatedAt = new Date().toISOString();
 
   if (user.role === 'Artisan') {
@@ -782,7 +928,7 @@ export async function getDailyBriefingFromAi({ user }) {
       });
     }
 
-    return {
+    const artisanBriefing = {
       role: 'Artisan',
       greeting: `Good morning, ${profile.name}`,
       summary:
@@ -792,7 +938,10 @@ export async function getDailyBriefingFromAi({ user }) {
       items,
       source: 'erp-data',
       generatedAt,
+      cached: false,
     };
+    briefingCache.set(cacheKey, artisanBriefing);
+    return artisanBriefing;
   }
 
   const now = new Date();
@@ -922,50 +1071,61 @@ export async function getDailyBriefingFromAi({ user }) {
   let source = 'erp-data';
 
   const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
-  if (geminiApiKey) {
+  if (geminiApiKey && Date.now() >= geminiCooldownUntil) {
     try {
-      const response = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': geminiApiKey,
+      const response = await fetch(GEMINI_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': geminiApiKey,
+        },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text:
+                    'Summarize these Kottravai ERP alerts in 1-2 short sentences using only these facts:' +
+                    JSON.stringify(items.map((i) => ({ title: i.title, detail: i.detail }))),
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            maxOutputTokens: BRIEFING_MAX_OUTPUT_TOKENS,
+            temperature: 0.2,
           },
-          body: JSON.stringify({
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  {
-                    text:
-                      'Summarize these Kottravai ArtisanERP morning operational alerts in 1-2 short, friendly sentences for the cluster manager. Only use these exact facts:\n' +
-                      JSON.stringify(items.map((i) => ({ title: i.title, detail: i.detail }))),
-                  },
-                ],
-              },
-            ],
-          }),
-          signal: AbortSignal.timeout(8000),
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+
+      if (response.status === 429) {
+        const cooldownSec = parseRetryAfterSeconds(response);
+        geminiCooldownUntil = Date.now() + cooldownSec * 1000;
+        console.warn(`[AI] Gemini briefing returned 429; cooling down for ${cooldownSec}s.`);
+      } else {
+        const payload = await response.json().catch(() => null);
+        const text = payload?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (response.ok && text) {
+          summary = text;
+          source = GEMINI_MODEL;
         }
-      );
-      const payload = await response.json();
-      const text = payload?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      if (response.ok && text) {
-        summary = text;
-        source = 'gemini-3.5-flash-lite';
       }
     } catch {
-      // Keep deterministic summary
+      // Keep deterministic summary without retrying
     }
   }
 
-  return {
+  const briefingResult = {
     role: user.role,
     greeting: `Good morning, ${user.name}`,
     summary,
     items: items.slice(0, 4),
     source,
     generatedAt,
+    cached: false,
   };
+  briefingCache.set(cacheKey, briefingResult);
+  return briefingResult;
 }

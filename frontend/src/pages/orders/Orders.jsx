@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import Button from '../../components/common/Button';
+import FeedbackBanner from '../../components/common/FeedbackBanner';
 import Loader from '../../components/common/Loader';
 import Modal from '../../components/common/Modal';
 import SearchBar from '../../components/common/SearchBar';
@@ -106,6 +107,9 @@ export default function Orders() {
   const [nextStatus, setNextStatus] = useState('');
   const [nextPaymentStatus, setNextPaymentStatus] = useState('');
   const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -289,6 +293,28 @@ export default function Orders() {
     }
   }
 
+  async function handleDeleteOrder() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await api.delete(`/orders/${deleteTarget._id}`);
+      setFeedback({
+        type: 'success',
+        text: res.data?.message || `Order ${deleteTarget.orderNumber} deleted successfully.`,
+      });
+      setDeleteTarget(null);
+      fetchOrders();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to delete order.',
+      });
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   const inputClass =
     'w-full px-3 py-2 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]';
 
@@ -299,24 +325,7 @@ export default function Orders() {
   return (
     <MainLayout title="Orders">
       <div className="space-y-5">
-        {feedback.text && (
-          <div
-            className={`px-4 py-3 rounded-2xl border text-sm flex items-center justify-between ${
-              feedback.type === 'error'
-                ? 'bg-[#DC2626]/10 border-[#DC2626]/30 text-[#DC2626]'
-                : 'bg-[#52796F]/10 border-[#52796F]/30 text-[#52796F]'
-            }`}
-          >
-            <span>{feedback.text}</span>
-            <button
-              type="button"
-              onClick={() => setFeedback({ type: '', text: '' })}
-              className="text-xs font-medium underline cursor-pointer"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
+        <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback({ type: '', text: '' })} />
 
         {/* Filters + View Toggle + New Order */}
         <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-3">
@@ -517,6 +526,15 @@ export default function Orders() {
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(order)}
+                            className="p-1.5 rounded-lg border border-[#E3D8C8] text-[#78716C] hover:text-[#DC2626] hover:bg-[#DC2626]/10 cursor-pointer"
+                            aria-label="Delete order"
+                            title="Delete Order"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -634,6 +652,15 @@ export default function Orders() {
                                   title="Edit Order"
                                 >
                                   <Pencil className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget(order)}
+                                  className="p-1.5 rounded-lg text-[#78716C] hover:text-[#DC2626] hover:bg-[#DC2626]/10 cursor-pointer"
+                                  title="Delete Order"
+                                  aria-label="Delete Order"
+                                >
+                                  <Trash2 className="w-4 h-4" />
                                 </button>
                               </div>
                             </td>
@@ -1139,6 +1166,30 @@ export default function Orders() {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Delete Order Confirmation Modal */}
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete Order"
+        size="sm"
+      >
+        <p className="text-sm text-[#78716C]">
+          Are you sure you want to permanently delete order{' '}
+          <span className="font-semibold text-[#292524]">{deleteTarget?.orderNumber}</span>?
+        </p>
+        <p className="mt-2 text-xs text-[#DC2626]">
+          Orders linked to production plans cannot be deleted.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setDeleteTarget(null)}>
+            Cancel
+          </Button>
+          <Button variant="danger" loading={deleting} onClick={handleDeleteOrder}>
+            Delete Permanently
+          </Button>
+        </div>
       </Modal>
     </MainLayout>
   );

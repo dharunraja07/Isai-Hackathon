@@ -1,4 +1,4 @@
-﻿
+
 import {
   AlertCircle,
   AlertTriangle,
@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import Button from '../../components/common/Button';
+import FeedbackBanner from '../../components/common/FeedbackBanner';
 import Loader from '../../components/common/Loader';
 import Modal from '../../components/common/Modal';
 import SearchBar from '../../components/common/SearchBar';
@@ -361,24 +362,7 @@ export default function Procurement() {
   return (
     <MainLayout title="Procurement">
       <div className="space-y-5">
-        {feedback.text && (
-          <div
-            className={`px-4 py-3 rounded-2xl border text-sm flex items-center justify-between ${
-              feedback.type === 'error'
-                ? 'bg-[#DC2626]/10 border-[#DC2626]/30 text-[#DC2626]'
-                : 'bg-[#52796F]/10 border-[#52796F]/30 text-[#52796F]'
-            }`}
-          >
-            <span>{feedback.text}</span>
-            <button
-              type="button"
-              onClick={() => setFeedback({ type: '', text: '' })}
-              className="text-xs font-medium underline cursor-pointer"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
+        <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback({ type: '', text: '' })} />
 
         {/* Automated Material Purchase Requests from Low-Stock Items */}
         {lowStockRequests.length > 0 && (

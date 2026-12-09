@@ -1,35 +1,41 @@
 
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import Loader from './components/common/Loader';
 import { AuthProvider } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
-import GlobalChatbot from './components/layout/GlobalChatbot';
-import AiAssistant from './pages/ai-assistant/AiAssistant';
-import Artisans from './pages/artisans/Artisans';
-import Attendance from './pages/attendance/Attendance';
-import Login from './pages/auth/Login';
-import Register from './pages/auth/Register';
-import Users from './pages/auth/Users';
-import Customers from './pages/customers/Customers';
-import Dashboard from './pages/dashboard/Dashboard';
-import Inventory from './pages/inventory/Inventory';
-import Orders from './pages/orders/Orders';
-import Products from './pages/orders/Products';
-import Payments from './pages/payments/Payments';
-import Procurement from './pages/procurement/Procurement';
-import Production from './pages/production/Production';
-import Quality from './pages/quality/Quality';
-import Reports from './pages/reports/Reports';
-import Settings from './pages/settings/Settings';
-import NotFound from './pages/NotFound';
 import ProtectedRoute from './routes/ProtectedRoute';
+
+const GlobalChatbot = lazy(() => import('./components/layout/GlobalChatbot'));
+const AiAssistant = lazy(() => import('./pages/ai-assistant/AiAssistant'));
+const Artisans = lazy(() => import('./pages/artisans/Artisans'));
+const Attendance = lazy(() => import('./pages/attendance/Attendance'));
+const Login = lazy(() => import('./pages/auth/Login'));
+const Register = lazy(() => import('./pages/auth/Register'));
+const Users = lazy(() => import('./pages/auth/Users'));
+const Customers = lazy(() => import('./pages/customers/Customers'));
+const Dashboard = lazy(() => import('./pages/dashboard/Dashboard'));
+const Inventory = lazy(() => import('./pages/inventory/Inventory'));
+const Orders = lazy(() => import('./pages/orders/Orders'));
+const Products = lazy(() => import('./pages/orders/Products'));
+const Payments = lazy(() => import('./pages/payments/Payments'));
+const Procurement = lazy(() => import('./pages/procurement/Procurement'));
+const Production = lazy(() => import('./pages/production/Production'));
+const Quality = lazy(() => import('./pages/quality/Quality'));
+const Reports = lazy(() => import('./pages/reports/Reports'));
+const Settings = lazy(() => import('./pages/settings/Settings'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 function App() {
   return (
     <AuthProvider>
       <SocketProvider>
         <BrowserRouter>
-          <GlobalChatbot />
-          <Routes>
+          <Suspense fallback={null}>
+            <GlobalChatbot />
+          </Suspense>
+          <Suspense fallback={<Loader fullScreen label="Loading page..." />}>
+            <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
 
@@ -170,7 +176,8 @@ function App() {
 
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="*" element={<NotFound />} />
-          </Routes>
+            </Routes>
+          </Suspense>
         </BrowserRouter>
       </SocketProvider>
     </AuthProvider>

@@ -6,11 +6,13 @@ import {
   getDemandForecast,
   getInventoryForecast,
 } from '../controllers/aiController.js';
+import { aiHourLimiter, aiMinuteLimiter } from '../middleware/aiRateLimiter.js';
 import { authorizeRoles, protect } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
-router.use(protect);
+// Authenticate first so AI rate limits are strictly enforced per user.
+router.use(protect, aiMinuteLimiter, aiHourLimiter);
 
 router.get('/daily-briefing', authorizeRoles('Admin', 'Manager', 'Artisan'), getDailyBriefing);
 router.post('/chat', authorizeRoles('Admin', 'Manager', 'Artisan'), chatWithAssistant);

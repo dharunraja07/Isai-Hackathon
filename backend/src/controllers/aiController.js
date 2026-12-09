@@ -58,7 +58,8 @@ export async function getArtisanRecommendations(req, res, next) {
 
 export async function getDailyBriefing(req, res, next) {
   try {
-    const briefing = await getDailyBriefingFromAi({ user: req.user });
+    const forceRefresh = req.query?.refresh === 'true';
+    const briefing = await getDailyBriefingFromAi({ user: req.user, forceRefresh });
     return res.status(200).json({
       success: true,
       message: 'Morning AI daily briefing generated',
@@ -71,8 +72,10 @@ export async function getDailyBriefing(req, res, next) {
 
 export async function chatWithAssistant(req, res, next) {
   try {
-    const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+    const rawQuestion = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+    const question = rawQuestion.slice(0, 500);
     const language = req.body?.language === 'ta' ? 'ta' : 'en';
+    const history = Array.isArray(req.body?.history) ? req.body.history : [];
     if (!question) {
       return res.status(400).json({
         success: false,
@@ -81,7 +84,7 @@ export async function chatWithAssistant(req, res, next) {
       });
     }
 
-    const result = await askGeminiErpAssistant({ question, user: req.user, language });
+    const result = await askGeminiErpAssistant({ question, user: req.user, language, history });
     return res.status(200).json({
       success: true,
       message: 'AI assistant response generated',

@@ -10,6 +10,32 @@ import {
 } from '../utils/apiHelpers.js';
 import { validateProductInput } from '../validators/crmValidator.js';
 
+export async function generateNextProductSku() {
+  const existing = await Product.find({ sku: /^KTV-\d+$/i }).select('sku').lean();
+  let maxNum = 0;
+  for (const row of existing) {
+    const match = row.sku.match(/^KTV-(\d+)$/i);
+    const num = match ? Number.parseInt(match[1], 10) : 0;
+    if (Number.isFinite(num) && num > maxNum) {
+      maxNum = num;
+    }
+  }
+  return `KTV-${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+export async function getNextProductSku(req, res, next) {
+  try {
+    const sku = await generateNextProductSku();
+    return res.status(200).json({
+      success: true,
+      message: 'Next SKU generated successfully',
+      data: { sku },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function getProducts(req, res, next) {
   try {
     const { page, limit, skip } = parsePagination(req.query);
@@ -61,6 +87,10 @@ export async function createProduct(req, res, next) {
         message: validation.errors.join(' '),
         data: null,
       });
+    }
+
+    if (!validation.data.sku) {
+      validation.data.sku = await generateNextProductSku();
     }
 
     const product = await Product.create(validation.data);

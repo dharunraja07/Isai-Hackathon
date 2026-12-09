@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import Button from '../../components/common/Button';
+import FeedbackBanner from '../../components/common/FeedbackBanner';
 import Loader from '../../components/common/Loader';
 import Modal from '../../components/common/Modal';
 import SearchBar from '../../components/common/SearchBar';
@@ -19,7 +20,7 @@ import MainLayout from '../../components/layout/MainLayout';
 import { useSocket } from '../../context/SocketContext';
 import api from '../../services/api';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import { KOTTRAVAI_COCONUT_FALLBACK, getProductImage, handleImageError } from '../../utils/productImages';
+import { DEFAULT_PRODUCT_IMAGE, getProductImage, handleImageError } from '../../utils/productImages';
 
 const EMPTY_MATERIAL = {
   name: '',
@@ -292,24 +293,7 @@ export default function Inventory() {
   return (
     <MainLayout title="Inventory">
       <div className="space-y-5">
-        {feedback.text && (
-          <div
-            className={`px-4 py-3 rounded-2xl border text-sm flex items-center justify-between ${
-              feedback.type === 'error'
-                ? 'bg-[#DC2626]/10 border-[#DC2626]/30 text-[#DC2626]'
-                : 'bg-[#52796F]/10 border-[#52796F]/30 text-[#52796F]'
-            }`}
-          >
-            <span>{feedback.text}</span>
-            <button
-              type="button"
-              onClick={() => setFeedback({ type: '', text: '' })}
-              className="text-xs font-medium underline cursor-pointer"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
+        <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback({ type: '', text: '' })} />
 
         {/* Inventory KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -484,7 +468,7 @@ export default function Inventory() {
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex items-center gap-3 min-w-0">
                               <img
-                                src={mat.image || KOTTRAVAI_COCONUT_FALLBACK}
+                                src={mat.image || DEFAULT_PRODUCT_IMAGE}
                                 alt={mat.name}
                                 onError={handleImageError()}
                                 className="w-10 h-10 rounded-xl object-cover border border-[#E3D8C8] shrink-0"
@@ -571,7 +555,7 @@ export default function Inventory() {
                               <td className="px-4 py-3">
                                 <div className="flex items-center gap-3">
                                   <img
-                                    src={mat.image || KOTTRAVAI_COCONUT_FALLBACK}
+                                    src={mat.image || DEFAULT_PRODUCT_IMAGE}
                                     alt={mat.name}
                                     onError={handleImageError()}
                                     className="w-10 h-10 rounded-xl object-cover border border-[#E3D8C8] shrink-0"

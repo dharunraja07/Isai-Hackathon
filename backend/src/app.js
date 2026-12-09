@@ -50,12 +50,6 @@ const authLimiter = createRateLimiter({
   message: 'Too many authentication requests. Please try again in a few minutes.',
 });
 
-const aiLimiter = createRateLimiter({
-  windowMs: 60 * 1000,
-  maxRequests: 30,
-  message: 'Too many AI requests. Please wait a moment before trying again.',
-});
-
 const app = express();
 app.set('trust proxy', 1);
 
@@ -126,7 +120,7 @@ app.use('/api/quality', qualityRoutes);
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/dashboard', dashboardRoutes);
-app.use('/api/ai', aiLimiter, aiRoutes);
+app.use('/api/ai', aiRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

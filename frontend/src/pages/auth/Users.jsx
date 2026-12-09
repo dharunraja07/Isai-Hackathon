@@ -2,6 +2,7 @@ import { AlertCircle, CheckCircle2, Pencil, ShieldCheck, Trash2, UserPlus, XCirc
 import { useCallback, useEffect, useState } from 'react';
 import Button from '../../components/common/Button';
 import EditProfileModal from '../../components/common/EditProfileModal';
+import FeedbackBanner from '../../components/common/FeedbackBanner';
 import Loader from '../../components/common/Loader';
 import Modal from '../../components/common/Modal';
 import MainLayout from '../../components/layout/MainLayout';
@@ -178,24 +179,7 @@ export default function Users() {
   return (
     <MainLayout title="Users & Access">
       <div className="space-y-5">
-        {feedback.text && (
-          <div
-            className={`px-4 py-3 rounded-2xl border text-sm flex items-center justify-between ${
-              feedback.type === 'error'
-                ? 'bg-[#DC2626]/10 border-[#DC2626]/30 text-[#DC2626]'
-                : 'bg-[#52796F]/10 border-[#52796F]/30 text-[#52796F]'
-            }`}
-          >
-            <span>{feedback.text}</span>
-            <button
-              type="button"
-              onClick={() => setFeedback({ type: '', text: '' })}
-              className="text-xs font-medium underline cursor-pointer"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
+        <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback({ type: '', text: '' })} />
 
         <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-sm overflow-hidden">
           <div className="px-4 sm:px-6 py-4 border-b border-[#E3D8C8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">

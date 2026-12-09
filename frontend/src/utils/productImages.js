@@ -4,6 +4,7 @@ export const KOTTRAVAI_HERO = '/assets/brand/hero-craft.webp';
 export const KOTTRAVAI_COCONUT_FALLBACK = '/assets/brand/coconut-craft.webp';
 export const KOTTRAVAI_HAMPERS_BANNER = '/assets/brand/gift-hampers.webp';
 export const KOTTRAVAI_ARTISAN_FALLBACK = '/assets/artisans/regina.webp';
+export const DEFAULT_PRODUCT_IMAGE = '/assets/brand/default-image.png';
 
 const SKU_IMAGE_MAP = {
   'KTV-001': '/assets/products/ktv-001.webp',
@@ -28,14 +29,14 @@ const SKU_IMAGE_MAP = {
   'KTV-020': '/assets/products/ktv-020.webp',
 };
 
-export function getProductImage(product) {
-  if (!product) return '';
-  if (typeof product === 'string') return product;
+export function getProductImage(product, fallback = DEFAULT_PRODUCT_IMAGE) {
+  if (!product) return fallback;
+  if (typeof product === 'string') return product || fallback;
   if (product.image) return product.image;
   if (product.sku && SKU_IMAGE_MAP[product.sku]) {
     return SKU_IMAGE_MAP[product.sku];
   }
-  return '';
+  return fallback;
 }
 
 export function getArtisanPhoto(artisan) {
@@ -44,7 +45,7 @@ export function getArtisanPhoto(artisan) {
   return '';
 }
 
-export function handleImageError(fallback = KOTTRAVAI_COCONUT_FALLBACK) {
+export function handleImageError(fallback = DEFAULT_PRODUCT_IMAGE) {
   return (e) => {
     if (e.currentTarget.dataset.fallbackApplied) return;
     e.currentTarget.dataset.fallbackApplied = 'true';

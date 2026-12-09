@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Clock,
   Eye,
-  Image,
   ImagePlus,
   LayoutGrid,
   List,
@@ -12,15 +11,16 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Button from '../../components/common/Button';
+import FeedbackBanner from '../../components/common/FeedbackBanner';
 import Loader from '../../components/common/Loader';
 import Modal from '../../components/common/Modal';
 import SearchBar from '../../components/common/SearchBar';
 import MainLayout from '../../components/layout/MainLayout';
 import api from '../../services/api';
 import { formatCurrency } from '../../utils/formatters';
-import { getProductImage } from '../../utils/productImages';
+import { DEFAULT_PRODUCT_IMAGE, getProductImage } from '../../utils/productImages';
 
 const EMPTY_PRODUCT = {
   name: '',
@@ -35,32 +35,29 @@ const EMPTY_PRODUCT = {
   materialRecipe: [],
 };
 
-// Default image icon when product image is unavailable.
-function ProductImage({ src, alt, className = '' }) {
-  const [imageError, setImageError] = useState(false);
-
-  useEffect(() => {
-    setImageError(false);
-  }, [src]);
-
-  if (!src || imageError) {
-    return (
-      <div
-        className={`${className} flex items-center justify-center bg-[#F0E9DC]`}
-      >
-        <Image
-          className="w-10 h-10 text-[#B8A994]"
-          strokeWidth={1.5}
-        />
-      </div>
-    );
+function computeFallbackSku(productsList = []) {
+  let maxNum = 0;
+  for (const item of productsList) {
+    const match = item?.sku?.match(/^KTV-(\d+)$/i);
+    const num = match ? Number.parseInt(match[1], 10) : 0;
+    if (Number.isFinite(num) && num > maxNum) {
+      maxNum = num;
+    }
   }
+  return `KTV-${String(maxNum + 1).padStart(3, '0')}`;
+}
 
+// Default placeholder image when product image is unavailable.
+function ProductImage({ src, alt, className = '' }) {
   return (
     <img
-      src={src}
+      src={src || DEFAULT_PRODUCT_IMAGE}
       alt={alt}
-      onError={() => setImageError(true)}
+      onError={(e) => {
+        if (e.currentTarget.dataset.fallbackApplied) return;
+        e.currentTarget.dataset.fallbackApplied = 'true';
+        e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
+      }}
       className={className}
     />
   );
@@ -94,6 +91,7 @@ export default function Products() {
   const [deleting, setDeleting] = useState(false);
 
   const [reloadKey, setReloadKey] = useState(0);
+  const skuTouchedRef = useRef(false);
 
   useEffect(() => {
     let ignore = false;
@@ -146,13 +144,25 @@ export default function Products() {
   }, []);
 
   function openCreateModal() {
+    skuTouchedRef.current = false;
+    const fallbackSku = computeFallbackSku(products);
     setEditingProduct(null);
-    setFormData(EMPTY_PRODUCT);
+    setFormData({ ...EMPTY_PRODUCT, sku: fallbackSku });
     setFormError('');
     setFormOpen(true);
+    api
+      .get('/products/next-sku')
+      .then((res) => {
+        const nextSku = res.data?.data?.sku;
+        if (nextSku && !skuTouchedRef.current) {
+          setFormData((prev) => ({ ...prev, sku: nextSku }));
+        }
+      })
+      .catch(() => {});
   }
 
   function openEditModal(product) {
+    skuTouchedRef.current = true;
     setEditingProduct(product);
     setFormData({
       name: product.name || '',
@@ -267,24 +277,7 @@ export default function Products() {
   return (
     <MainLayout title="Products">
       <div className="space-y-5">
-        {feedback.text && (
-          <div
-            className={`px-4 py-3 rounded-2xl border text-sm flex items-center justify-between ${
-              feedback.type === 'error'
-                ? 'bg-[#DC2626]/10 border-[#DC2626]/30 text-[#DC2626]'
-                : 'bg-[#52796F]/10 border-[#52796F]/30 text-[#52796F]'
-            }`}
-          >
-            <span>{feedback.text}</span>
-            <button
-              type="button"
-              onClick={() => setFeedback({ type: '', text: '' })}
-              className="text-xs font-medium underline cursor-pointer"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
+        <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback({ type: '', text: '' })} />
 
         {/* Toolbar */}
         <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-3">
@@ -781,7 +774,10 @@ export default function Products() {
               <input
                 type="text"
                 value={formData.sku}
-                onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
+                onChange={(e) => {
+                  skuTouchedRef.current = true;
+                  setFormData({ ...formData, sku: e.target.value });
+                }}
                 placeholder="KTV-021"
                 className={inputClass}
               />

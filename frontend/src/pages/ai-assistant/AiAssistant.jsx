@@ -20,11 +20,16 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bar } from 'react-chartjs-2';
 import Button from '../../components/common/Button';
+import FeedbackBanner from '../../components/common/FeedbackBanner';
 import Loader from '../../components/common/Loader';
 import MainLayout from '../../components/layout/MainLayout';
 import api from '../../services/api';
+import { formatAiErrorMessage } from '../../utils/aiError';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import { getProductImage, handleImageError } from '../../utils/productImages';
+import {
+  getProductImage,
+  handleImageError,
+} from '../../utils/productImages';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
 
@@ -68,7 +73,7 @@ export default function AiAssistant() {
         if (!ignore) setInvForecast(res.data?.data || null);
       })
       .catch((err) => {
-        if (!ignore) setInvError(err.response?.data?.message || 'Failed to load forecast.');
+        if (!ignore) setInvError(formatAiErrorMessage(err, 'Failed to load forecast.'));
       })
       .finally(() => {
         if (!ignore) setInvLoading(false);
@@ -87,7 +92,7 @@ export default function AiAssistant() {
         if (!ignore) setDemForecast(res.data?.data || null);
       })
       .catch((err) => {
-        if (!ignore) setDemError(err.response?.data?.message || 'Failed to load demand forecast.');
+        if (!ignore) setDemError(formatAiErrorMessage(err, 'Failed to load demand forecast.'));
       })
       .finally(() => {
         if (!ignore) setDemLoading(false);
@@ -145,7 +150,7 @@ export default function AiAssistant() {
         }
       })
       .catch((err) => {
-        if (!ignore) setRecError(err.response?.data?.message || 'Failed to load recommendations.');
+        if (!ignore) setRecError(formatAiErrorMessage(err, 'Failed to load recommendations.'));
       })
       .finally(() => {
         if (!ignore) setRecLoading(false);
@@ -556,17 +561,10 @@ export default function AiAssistant() {
         {/* Tab 4: Artisan Workload Recommendations */}
         {activeTab === 'recommendations' && (
           <div className="space-y-4">
-            {approveFeedback.text && (
-              <div
-                className={`px-4 py-3 rounded-2xl border text-sm ${
-                  approveFeedback.type === 'error'
-                    ? 'bg-[#DC2626]/10 border-[#DC2626]/30 text-[#DC2626]'
-                    : 'bg-[#52796F]/10 border-[#52796F]/30 text-[#52796F]'
-                }`}
-              >
-                {approveFeedback.text}
-              </div>
-            )}
+            <FeedbackBanner
+              feedback={approveFeedback}
+              onDismiss={() => setApproveFeedback({ type: '', text: '' })}
+            />
 
             <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center gap-3">
               <div className="flex-1">

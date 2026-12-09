@@ -430,3 +430,43 @@ export async function updateOrderStatus(req, res, next) {
     next(error);
   }
 }
+
+export async function deleteOrder(req, res, next) {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid order ID.',
+        data: null,
+      });
+    }
+
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: 'Order not found.',
+        data: null,
+      });
+    }
+
+    const linkedProduction = await Production.exists({ order: order._id });
+    if (linkedProduction) {
+      return res.status(409).json({
+        success: false,
+        message: 'Cannot delete order because production plans are linked to it.',
+        data: null,
+      });
+    }
+
+    await order.deleteOne();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Order deleted successfully',
+      data: null,
+    });
+  } catch (error) {
+    next(error);
+  }
+}

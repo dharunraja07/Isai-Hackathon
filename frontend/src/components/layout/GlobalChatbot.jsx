@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
+import { formatAiErrorMessage } from '../../utils/aiError';
 import TranslationTree from '../common/TranslationTree';
 
 const ADMIN_PROMPTS = [
@@ -70,10 +71,16 @@ export default function GlobalChatbot() {
     setQuestion('');
     setAsking(true);
 
+    const recentHistory = messages
+      .filter((msg, idx) => idx > 0 && !msg.isError)
+      .slice(-4)
+      .map((msg) => ({ role: msg.role, text: msg.text }));
+
     try {
       const response = await api.post('/ai/chat', {
         question: trimmed,
         language: i18n.resolvedLanguage?.startsWith('ta') ? 'ta' : 'en',
+        history: recentHistory,
       });
       if (requestIdRef.current !== requestId) return;
       const data = response.data?.data;
@@ -91,7 +98,7 @@ export default function GlobalChatbot() {
         ...current,
         {
           role: 'assistant',
-          text: error.response?.data?.message || 'Unable to process your question right now.',
+          text: formatAiErrorMessage(error, 'Unable to process your question right now.'),
           isError: true,
         },
       ]);

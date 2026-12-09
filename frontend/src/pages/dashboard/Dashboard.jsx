@@ -19,11 +19,10 @@ import KpiCards from '../../components/dashboard/KpiCards';
 import MainLayout from '../../components/layout/MainLayout';
 import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
+import { formatAiErrorMessage } from '../../utils/aiError';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import {
-  KOTTRAVAI_ARTISAN_FALLBACK,
   KOTTRAVAI_HERO,
-  getArtisanPhoto,
   getProductImage,
   handleImageError,
 } from '../../utils/productImages';
@@ -35,7 +34,7 @@ const BRIEFING_SEVERITY = {
   success: 'bg-[#52796F]/10 border-[#52796F]/25 text-[#52796F]',
 };
 
-function DailyBriefingCard({ briefing, refreshing, onRefresh }) {
+function DailyBriefingCard({ briefing, refreshing, notice, onRefresh }) {
   if (!briefing) return null;
 
   return (
@@ -53,6 +52,7 @@ function DailyBriefingCard({ briefing, refreshing, onRefresh }) {
               </span>
             </div>
             <p className="mt-0.5 text-xs text-[#78716C] leading-relaxed">{briefing.summary}</p>
+            {notice && <p className="mt-1 text-xs font-medium text-[#D97706]">{notice}</p>}
           </div>
         </div>
 
@@ -118,34 +118,28 @@ export default function Dashboard() {
   const [aiSummary, setAiSummary] = useState(null);
   const [briefing, setBriefing] = useState(null);
   const [refreshingBriefing, setRefreshingBriefing] = useState(false);
+  const [briefingNotice, setBriefingNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let ignore = false;
 
-    const requests = isArtisan
-      ? [api.get('/dashboard/overview'), api.get('/ai/daily-briefing').catch(() => null)]
+    const coreRequests = isArtisan
+      ? [api.get('/dashboard/overview')]
       : [
           api.get('/dashboard/overview'),
           api.get('/dashboard/sales'),
           api.get('/dashboard/production'),
-          api.get('/ai/inventory-forecast').catch(() => null),
-          api.get('/ai/daily-briefing').catch(() => null),
         ];
 
-    Promise.all(requests)
+    Promise.all(coreRequests)
       .then((results) => {
         if (ignore) return;
-        const ovRes = results[0];
-        setOverview(ovRes.data?.data || null);
-        if (isArtisan) {
-          setBriefing(results[1]?.data?.data || null);
-        } else {
+        setOverview(results[0].data?.data || null);
+        if (!isArtisan) {
           setSalesData(results[1]?.data?.data || null);
           setProductionData(results[2]?.data?.data || null);
-          setAiSummary(results[3]?.data?.data || null);
-          setBriefing(results[4]?.data?.data || null);
         }
         setError('');
       })
@@ -157,6 +151,23 @@ export default function Dashboard() {
         if (!ignore) setLoading(false);
       });
 
+    // Load AI briefing and forecast asynchronously so slow external AI calls never block the dashboard.
+    api
+      .get('/ai/daily-briefing')
+      .then((res) => {
+        if (!ignore) setBriefing(res.data?.data || null);
+      })
+      .catch(() => {});
+
+    if (!isArtisan) {
+      api
+        .get('/ai/inventory-forecast')
+        .then((res) => {
+          if (!ignore) setAiSummary(res.data?.data || null);
+        })
+        .catch(() => {});
+    }
+
     return () => {
       ignore = true;
     };
@@ -164,11 +175,14 @@ export default function Dashboard() {
 
   const refreshBriefing = useCallback(async () => {
     setRefreshingBriefing(true);
+    setBriefingNotice('');
     try {
-      const res = await api.get('/ai/daily-briefing');
+      const res = await api.get('/ai/daily-briefing', { params: { refresh: 'true' } });
       setBriefing(res.data?.data || null);
-    } catch {
-      // Keep existing briefing if refresh fails
+    } catch (err) {
+      setBriefingNotice(
+        formatAiErrorMessage(err, 'Unable to refresh AI briefing right now.')
+      );
     } finally {
       setRefreshingBriefing(false);
     }
@@ -224,6 +238,7 @@ export default function Dashboard() {
           <DailyBriefingCard
             briefing={briefing}
             refreshing={refreshingBriefing}
+            notice={briefingNotice}
             onRefresh={refreshBriefing}
           />
 
@@ -318,6 +333,7 @@ export default function Dashboard() {
           <DailyBriefingCard
             briefing={briefing}
             refreshing={refreshingBriefing}
+            notice={briefingNotice}
             onRefresh={refreshBriefing}
           />
 

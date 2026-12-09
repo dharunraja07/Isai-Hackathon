@@ -3,6 +3,7 @@ import multer from 'multer';
 import {
   createProduct,
   deleteProduct,
+  getNextProductSku,
   getProductById,
   getProducts,
   updateProduct,
@@ -28,6 +29,7 @@ const upload = multer({
 
 router.use(protect, authorizeRoles('Admin', 'Manager'));
 
+router.get('/next-sku', getNextProductSku);
 router.post('/upload-image', upload.single('image'), uploadProductImage);
 router.route('/').get(getProducts).post(createProduct);
 router.route('/:id').get(getProductById).put(updateProduct).delete(deleteProduct);
