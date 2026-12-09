@@ -38,7 +38,7 @@ const KOTTRAVAI_PRODUCTS = [
     category: 'Coconut Shell Products',
     sellingPrice: 360,
     unit: 'pack',
-    image: '/assets/products/ktv-002.png',
+    image: '/assets/products/ktv-002.webp',
     finishedStock: 42,
     estimatedProductionHours: 3,
     description:
@@ -50,7 +50,7 @@ const KOTTRAVAI_PRODUCTS = [
     category: 'Coconut Shell Products',
     sellingPrice: 175,
     unit: 'piece',
-    image: '/assets/products/ktv-003.png',
+    image: '/assets/products/ktv-003.webp',
     finishedStock: 65,
     estimatedProductionHours: 2,
     description:
@@ -62,7 +62,7 @@ const KOTTRAVAI_PRODUCTS = [
     category: 'Coconut Shell Products',
     sellingPrice: 200,
     unit: 'piece',
-    image: '/assets/products/ktv-004.png',
+    image: '/assets/products/ktv-004.webp',
     finishedStock: 36,
     estimatedProductionHours: 3,
     description:
@@ -74,7 +74,7 @@ const KOTTRAVAI_PRODUCTS = [
     category: 'Coconut Shell Products',
     sellingPrice: 200,
     unit: 'piece',
-    image: '/assets/products/ktv-005.png',
+    image: '/assets/products/ktv-005.webp',
     finishedStock: 34,
     estimatedProductionHours: 2.5,
     description:
@@ -86,7 +86,7 @@ const KOTTRAVAI_PRODUCTS = [
     category: 'Coconut Shell Products',
     sellingPrice: 200,
     unit: 'piece',
-    image: '/assets/products/ktv-006.png',
+    image: '/assets/products/ktv-006.webp',
     finishedStock: 30,
     estimatedProductionHours: 2.5,
     description:
@@ -98,7 +98,7 @@ const KOTTRAVAI_PRODUCTS = [
     category: 'Coconut Shell Products',
     sellingPrice: 225,
     unit: 'piece',
-    image: '/assets/products/ktv-007.png',
+    image: '/assets/products/ktv-007.webp',
     finishedStock: 48,
     estimatedProductionHours: 2.5,
     description:
@@ -110,7 +110,7 @@ const KOTTRAVAI_PRODUCTS = [
     category: 'Coconut Shell Products',
     sellingPrice: 250,
     unit: 'piece',
-    image: '/assets/products/ktv-008.jpg',
+    image: '/assets/products/ktv-008.webp',
     finishedStock: 26,
     estimatedProductionHours: 3,
     description:
@@ -122,7 +122,7 @@ const KOTTRAVAI_PRODUCTS = [
     category: 'Coconut Shell Products',
     sellingPrice: 750,
     unit: 'piece',
-    image: '/assets/products/ktv-009.png',
+    image: '/assets/products/ktv-009.webp',
     finishedStock: 18,
     estimatedProductionHours: 5,
     description:
@@ -134,7 +134,7 @@ const KOTTRAVAI_PRODUCTS = [
     category: 'Coconut Shell Products',
     sellingPrice: 100,
     unit: 'piece',
-    image: '/assets/products/ktv-010.png',
+    image: '/assets/products/ktv-010.webp',
     finishedStock: 80,
     estimatedProductionHours: 1.5,
     description:
@@ -146,7 +146,7 @@ const KOTTRAVAI_PRODUCTS = [
     category: 'Coconut Shell Products',
     sellingPrice: 225,
     unit: 'piece',
-    image: '/assets/products/ktv-011.png',
+    image: '/assets/products/ktv-011.webp',
     finishedStock: 35,
     estimatedProductionHours: 2,
     description:
@@ -321,7 +321,7 @@ async function seedKottravaiDemo() {
         minimumStock: 200,
         unitCost: 18,
         supplier: supShells._id,
-        image: '/assets/brand/coconut-craft.jpg',
+        image: '/assets/brand/coconut-craft.webp',
       },
       {
         sku: 'RM-002',
@@ -660,7 +660,7 @@ async function seedKottravaiDemo() {
       skills: ['Coconut Shell Tea Cups', 'Coffee Mug Carving', 'Sanding & Polish'],
       address: 'Mathalampaarai Hub, Tenkasi',
       location: 'Mathalampaarai, Tamil Nadu',
-      photo: '/assets/artisans/regina.jpeg',
+      photo: '/assets/artisans/regina.webp',
       paymentType: 'Piece-rate',
       user: artisanUser?._id || null,
     },
@@ -671,7 +671,7 @@ async function seedKottravaiDemo() {
       skills: ['Dhoop Stand Assembly', 'Wind Chimes', 'Fine Sanding'],
       address: 'Mathalampaarai Hub, Tenkasi',
       location: 'Mathalampaarai, Tamil Nadu',
-      photo: '/assets/artisans/jeeva.jpeg',
+      photo: '/assets/artisans/jeeva.webp',
       paymentType: 'Piece-rate',
     },
     {
@@ -681,7 +681,7 @@ async function seedKottravaiDemo() {
       skills: ['Artisanal Tea Cups', 'Wine Goblets', 'Gift Hamper Assembly'],
       address: 'Mathalampaarai Hub, Tenkasi',
       location: 'Mathalampaarai, Tamil Nadu',
-      photo: '/assets/artisans/subbalakshmi.jpeg',
+      photo: '/assets/artisans/subbalakshmi.webp',
       paymentType: 'Piece-rate',
     },
     {
@@ -691,7 +691,7 @@ async function seedKottravaiDemo() {
       skills: ['Designer Tea Cups', 'Terracotta Jewellery', 'Finishing'],
       address: 'Mathalampaarai Hub, Tenkasi',
       location: 'Mathalampaarai, Tamil Nadu',
-      photo: '/assets/artisans/shunmugapriya.jpeg',
+      photo: '/assets/artisans/shunmugapriya.webp',
       paymentType: 'Daily wage',
       dailyWage: 550,
     },
