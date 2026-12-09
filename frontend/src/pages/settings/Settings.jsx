@@ -1,5 +1,6 @@
-import { CheckCircle2, Database, Globe, Shield, UserCheck } from 'lucide-react';
+import { CheckCircle2, Database, Globe, Languages, Shield, UserCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import LanguageSwitcher from '../../components/common/LanguageSwitcher';
 import MainLayout from '../../components/layout/MainLayout';
 import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
@@ -101,6 +102,19 @@ export default function Settings() {
               </div>
             </div>
           </div>
+        </div>
+
+        <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#292524]">
+              <Languages className="w-4 h-4 text-[#8B4513]" />
+              Language Preference
+            </div>
+            <p className="text-xs text-[#78716C]">
+              Switch the interface language across all ArtisanERP pages.
+            </p>
+          </div>
+          <LanguageSwitcher />
         </div>
 
         <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 shadow-sm">

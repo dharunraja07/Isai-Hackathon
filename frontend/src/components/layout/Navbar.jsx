@@ -15,7 +15,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
 import Button from '../common/Button';
-import LanguageSwitcher from '../common/LanguageSwitcher';
 import TranslationTree from '../common/TranslationTree';
 
 export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
@@ -106,8 +105,6 @@ export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
       </form>
 
       <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-        <LanguageSwitcher />
-
         <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#F0E9DC] text-xs text-[#78716C]">
           <Calendar className="w-3.5 h-3.5 text-[#8B4513]" />
           {todayLabel}

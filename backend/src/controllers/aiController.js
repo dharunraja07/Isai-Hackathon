@@ -1,6 +1,7 @@
 import {
   askGeminiErpAssistant,
   getArtisanRecommendationsFromAi,
+  getDailyBriefingFromAi,
   getDemandForecastFromAi,
   getInventoryForecastFromAi,
 } from '../services/aiService.js';
@@ -49,6 +50,19 @@ export async function getArtisanRecommendations(req, res, next) {
       success: true,
       message: 'Artisan assignment recommendations generated (awaiting manager approval)',
       data: recommendations,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getDailyBriefing(req, res, next) {
+  try {
+    const briefing = await getDailyBriefingFromAi({ user: req.user });
+    return res.status(200).json({
+      success: true,
+      message: 'Morning AI daily briefing generated',
+      data: briefing,
     });
   } catch (error) {
     next(error);

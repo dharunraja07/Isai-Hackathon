@@ -6,10 +6,11 @@ import {
   CheckCircle2,
   Factory,
   PackageCheck,
+  RefreshCw,
   Sparkles,
   Wallet,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DashboardCharts from '../../components/charts/DashboardCharts';
 import Loader from '../../components/common/Loader';
@@ -26,6 +27,86 @@ import {
   handleImageError,
 } from '../../utils/productImages';
 
+const BRIEFING_SEVERITY = {
+  critical: 'bg-[#DC2626]/10 border-[#DC2626]/25 text-[#DC2626]',
+  warning: 'bg-[#D97706]/10 border-[#D97706]/25 text-[#D97706]',
+  info: 'bg-[#8B4513]/10 border-[#8B4513]/25 text-[#8B4513]',
+  success: 'bg-[#52796F]/10 border-[#52796F]/25 text-[#52796F]',
+};
+
+function DailyBriefingCard({ briefing, refreshing, onRefresh }) {
+  if (!briefing) return null;
+
+  return (
+    <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 shadow-sm space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-xl bg-[#52796F]/15 text-[#52796F] flex items-center justify-center shrink-0">
+            <Sparkles className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-bold text-[#292524]">Morning AI Daily Briefing</h3>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F0E9DC] text-[#78716C] border border-[#E3D8C8]">
+                {briefing.source?.startsWith('gemini') ? 'Gemini AI' : 'Live Cluster Summary'}
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-[#78716C] leading-relaxed">{briefing.summary}</p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={refreshing}
+          className="inline-flex items-center gap-1.5 self-start sm:self-center px-3 py-1.5 rounded-xl border border-[#E3D8C8] bg-[#F0E9DC]/70 text-xs font-medium text-[#292524] hover:border-[#D4A373] disabled:opacity-50 transition cursor-pointer shrink-0"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+          {refreshing ? 'Refreshing...' : 'Refresh'}
+        </button>
+      </div>
+
+      {(briefing.items || []).length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {briefing.items.map((item) => (
+            <div
+              key={item.id}
+              className="p-3.5 rounded-xl bg-[#F0E9DC]/55 border border-[#E3D8C8] flex items-start justify-between gap-3"
+            >
+              <div className="min-w-0 space-y-1">
+                <span
+                  className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                    BRIEFING_SEVERITY[item.severity] || BRIEFING_SEVERITY.info
+                  }`}
+                >
+                  {item.severity === 'critical'
+                    ? 'Urgent'
+                    : item.severity === 'warning'
+                      ? 'Attention'
+                      : item.severity === 'success'
+                        ? 'On Track'
+                        : 'Action'}
+                </span>
+                <p className="text-xs font-semibold text-[#292524]">{item.title}</p>
+                <p className="text-[11px] text-[#78716C] leading-relaxed">{item.detail}</p>
+              </div>
+              {item.actionTo && (
+                <Link
+                  to={item.actionTo}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8B4513] hover:underline shrink-0 mt-0.5"
+                >
+                  {item.actionLabel || 'Open'}
+                  <ArrowRight className="w-3 h-3" />
+                </Link>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const { user } = useAuth();
   const isArtisan = user?.role === 'Artisan';
@@ -34,6 +115,8 @@ export default function Dashboard() {
   const [salesData, setSalesData] = useState(null);
   const [productionData, setProductionData] = useState(null);
   const [aiSummary, setAiSummary] = useState(null);
+  const [briefing, setBriefing] = useState(null);
+  const [refreshingBriefing, setRefreshingBriefing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -41,22 +124,27 @@ export default function Dashboard() {
     let ignore = false;
 
     const requests = isArtisan
-      ? [api.get('/dashboard/overview')]
+      ? [api.get('/dashboard/overview'), api.get('/ai/daily-briefing').catch(() => null)]
       : [
           api.get('/dashboard/overview'),
           api.get('/dashboard/sales'),
           api.get('/dashboard/production'),
           api.get('/ai/inventory-forecast').catch(() => null),
+          api.get('/ai/daily-briefing').catch(() => null),
         ];
 
     Promise.all(requests)
-      .then(([ovRes, salesRes, prodRes, aiRes]) => {
+      .then((results) => {
         if (ignore) return;
+        const ovRes = results[0];
         setOverview(ovRes.data?.data || null);
-        if (!isArtisan) {
-          setSalesData(salesRes?.data?.data || null);
-          setProductionData(prodRes?.data?.data || null);
-          setAiSummary(aiRes?.data?.data || null);
+        if (isArtisan) {
+          setBriefing(results[1]?.data?.data || null);
+        } else {
+          setSalesData(results[1]?.data?.data || null);
+          setProductionData(results[2]?.data?.data || null);
+          setAiSummary(results[3]?.data?.data || null);
+          setBriefing(results[4]?.data?.data || null);
         }
         setError('');
       })
@@ -72,6 +160,18 @@ export default function Dashboard() {
       ignore = true;
     };
   }, [isArtisan]);
+
+  const refreshBriefing = useCallback(async () => {
+    setRefreshingBriefing(true);
+    try {
+      const res = await api.get('/ai/daily-briefing');
+      setBriefing(res.data?.data || null);
+    } catch {
+      // Keep existing briefing if refresh fails
+    } finally {
+      setRefreshingBriefing(false);
+    }
+  }, []);
 
   const recentOrders = overview?.recentOrders || [];
   const lowStockAlerts = overview?.lowStockAlerts || [];
@@ -119,6 +219,12 @@ export default function Dashboard() {
               </Link>
             </div>
           </div>
+
+          <DailyBriefingCard
+            briefing={briefing}
+            refreshing={refreshingBriefing}
+            onRefresh={refreshBriefing}
+          />
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-4 sm:p-5 shadow-sm">
@@ -207,6 +313,12 @@ export default function Dashboard() {
               </Link>
             </div>
           </div>
+
+          <DailyBriefingCard
+            briefing={briefing}
+            refreshing={refreshingBriefing}
+            onRefresh={refreshBriefing}
+          />
 
           {overview?.overview && <KpiCards overview={overview.overview} />}
 

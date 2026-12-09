@@ -1,8 +1,12 @@
 import Artisan from '../models/Artisan.js';
 import Attendance from '../models/Attendance.js';
+import Customer from '../models/Customer.js';
 import Order from '../models/Order.js';
 import Payment from '../models/Payment.js';
+import Product from '../models/Product.js';
 import Production from '../models/Production.js';
+import PurchaseOrder from '../models/PurchaseOrder.js';
+import QualityCheck from '../models/QualityCheck.js';
 import RawMaterial from '../models/RawMaterial.js';
 import StockMovement from '../models/StockMovement.js';
 import WorkAssignment from '../models/WorkAssignment.js';
@@ -202,20 +206,35 @@ function detectIntents(question = '') {
   const q = question.toLowerCase();
   const intents = [];
 
-  if (/low|stock|material|shortage|reorder|inventory|cotton|thread/.test(q)) {
+  if (/low|stock|material|shortage|reorder|inventory|cotton|thread|coconut|bamboo|wax|resin/.test(q)) {
     intents.push('low_stock');
   }
   if (/delay|late|overdue|order|deliver/.test(q)) {
     intents.push('delayed_orders');
   }
-  if (/production|plan|incomplete|progress|pending work|manufactur/.test(q)) {
+  if (/production|plan|incomplete|progress|pending work|manufactur|batch/.test(q)) {
     intents.push('incomplete_production');
   }
   if (/payment|wage|pay|due|pending.*pay|salary|earn/.test(q)) {
     intents.push('pending_payments');
   }
-  if (/artisan|worker|top|highest|best|perform|attendance/.test(q)) {
+  if (/artisan|worker|top|highest|best|perform/.test(q)) {
     intents.push('top_artisans');
+  }
+  if (/attendance|present|absent|leave|half-day/.test(q)) {
+    intents.push('attendance_summary');
+  }
+  if (/quality|defect|reject|rework|inspect|pass/.test(q)) {
+    intents.push('quality_summary');
+  }
+  if (/purchase|po\b|supplier|procure|vendor/.test(q)) {
+    intents.push('procurement_summary');
+  }
+  if (/product|catalog|sku|finished|price/.test(q)) {
+    intents.push('product_catalog');
+  }
+  if (/customer|buyer|client/.test(q)) {
+    intents.push('customer_summary');
   }
   if (/sale|revenue|month|income|earning/.test(q)) {
     intents.push('monthly_sales');
@@ -379,6 +398,100 @@ async function gatherAuthorizedErpContext(intents, user) {
     };
   }
 
+  if (intents.includes('quality_summary')) {
+    const qcAgg = await QualityCheck.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalInspected: {
+            $sum: { $cond: [{ $ne: ['$inspectionType', 'Rework'] }, '$inspectedQuantity', 0] },
+          },
+          totalAccepted: { $sum: '$acceptedQuantity' },
+          totalRejected: { $sum: '$rejectedQuantity' },
+          pendingRework: {
+            $sum: {
+              $cond: [
+                { $in: ['$reworkStatus', ['Pending Rework', 'In Rework']] },
+                { $max: [0, { $subtract: ['$reworkQuantity', { $ifNull: ['$reworkInspectedQuantity', 0] }] }] },
+                0,
+              ],
+            },
+          },
+        },
+      },
+    ]);
+    context.qualitySummary = qcAgg[0] || {
+      totalInspected: 0,
+      totalAccepted: 0,
+      totalRejected: 0,
+      pendingRework: 0,
+    };
+  }
+
+  if (intents.includes('procurement_summary')) {
+    const openPos = await PurchaseOrder.find({ status: { $in: ['Pending', 'Ordered', 'Partially Received'] } })
+      .populate('supplier', 'name')
+      .select('poNumber status totalAmount supplier')
+      .lean();
+    context.procurementSummary = {
+      openCount: openPos.length,
+      items: openPos.slice(0, 5).map((po) => ({
+        poNumber: po.poNumber,
+        supplier: po.supplier?.name,
+        status: po.status,
+        totalAmount: po.totalAmount,
+      })),
+    };
+  }
+
+  if (intents.includes('product_catalog') || intents.includes('monthly_sales') || intents.includes('general_overview')) {
+    const [activeProducts, lowFinished, topOrderedProducts] = await Promise.all([
+      Product.countDocuments({ isActive: true }),
+      Product.find({ isActive: true }).sort({ finishedStock: 1 }).limit(3).select('name finishedStock unit').lean(),
+      Order.aggregate([
+        { $match: { status: { $ne: 'Cancelled' } } },
+        { $unwind: '$items' },
+        {
+          $group: {
+            _id: '$items.productName',
+            totalOrderedQuantity: { $sum: '$items.quantity' },
+            totalRevenue: { $sum: '$items.subtotal' },
+            orderCount: { $sum: 1 },
+          },
+        },
+        { $sort: { totalOrderedQuantity: -1, totalRevenue: -1 } },
+        { $limit: 10 },
+        {
+          $project: {
+            _id: 0,
+            productName: '$_id',
+            totalOrderedQuantity: 1,
+            totalRevenue: { $round: ['$totalRevenue', 2] },
+            orderCount: 1,
+          },
+        },
+      ]),
+    ]);
+    context.productSummary = { activeProducts, lowestFinishedStock: lowFinished, topOrderedProducts };
+  }
+
+  if (intents.includes('customer_summary')) {
+    const totalCustomers = await Customer.countDocuments();
+    context.customerSummary = { totalCustomers };
+  }
+
+  if (intents.includes('attendance_summary')) {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayDate = new Date(`${todayIso}T00:00:00.000Z`);
+    const todayLogs = await Attendance.find({ date: todayDate }).select('status').lean();
+    context.attendanceSummary = {
+      date: todayIso,
+      loggedCount: todayLogs.length,
+      presentCount: todayLogs.filter((r) => r.status === 'Present').length,
+      halfDayCount: todayLogs.filter((r) => r.status === 'Half-day').length,
+    };
+  }
+
   return context;
 }
 
@@ -464,6 +577,47 @@ function formatDeterministicFallback(context, language = 'en') {
       `${tamil ? 'இந்த மாத விற்பனை' : 'Current month sales'}: ₹${context.salesSummary.monthlySalesAmount} ${tamil ? 'மொத்த ஆர்டர்கள்' : 'across'} ${context.salesSummary.monthlyOrderCount} ${tamil ? 'ஆர்டர்கள்' : 'order(s)'}.`
     );
   }
+  if (context.qualitySummary) {
+    const q = context.qualitySummary;
+    lines.push(
+      tamil
+        ? `தரப் பரிசோதனை: ${q.totalInspected} பரிசோதிக்கப்பட்டது, ${q.totalAccepted} ஏற்கப்பட்டது, ${q.totalRejected} நிராகரிக்கப்பட்டது (${q.pendingRework} மறுவேலை நிலுவையில்).`
+        : `Quality checks: ${q.totalInspected} inspected, ${q.totalAccepted} accepted, ${q.totalRejected} rejected (${q.pendingRework} pending rework).`
+    );
+  }
+  if (context.procurementSummary) {
+    lines.push(
+      tamil
+        ? `திறந்த கொள்முதல் ஆர்டர்கள்: ${context.procurementSummary.openCount}.`
+        : `Open purchase orders: ${context.procurementSummary.openCount}${
+            context.procurementSummary.items.length
+              ? ` (${context.procurementSummary.items.map((p) => `${p.poNumber} - ${p.status}`).join(', ')})`
+              : ''
+          }.`
+    );
+  }
+  if (context.productSummary) {
+    lines.push(
+      tamil
+        ? `செயலில் உள்ள தயாரிப்புகள்: ${context.productSummary.activeProducts}.`
+        : `Active products in catalog: ${context.productSummary.activeProducts}.`
+    );
+  }
+  if (context.customerSummary) {
+    lines.push(
+      tamil
+        ? `மொத்த வாடிக்கையாளர்கள்: ${context.customerSummary.totalCustomers}.`
+        : `Total registered customers: ${context.customerSummary.totalCustomers}.`
+    );
+  }
+  if (context.attendanceSummary) {
+    const a = context.attendanceSummary;
+    lines.push(
+      tamil
+        ? `இன்றைய வருகை (${a.date}): ${a.presentCount} வருகை, ${a.halfDayCount} அரை நாள் (மொத்தம் ${a.loggedCount} பதிவுகள்).`
+        : `Today's attendance (${a.date}): ${a.presentCount} Present, ${a.halfDayCount} Half-day (${a.loggedCount} logged).`
+    );
+  }
 
   return lines.join('\n');
 }
@@ -497,7 +651,7 @@ export async function askGeminiErpAssistant({ question, user, language = 'en' })
 
   try {
     const response = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
       {
         method: 'POST',
         headers: {
@@ -544,7 +698,7 @@ export async function askGeminiErpAssistant({ question, user, language = 'en' })
     return {
       answer: text,
       intents,
-      source: 'gemini-2.5-flash',
+      source: 'gemini-3.5-flash-lite',
       note: null,
       data: authorizedData,
     };
@@ -560,4 +714,258 @@ export async function askGeminiErpAssistant({ question, user, language = 'en' })
       data: authorizedData,
     };
   }
+}
+
+export async function getDailyBriefingFromAi({ user }) {
+  const generatedAt = new Date().toISOString();
+
+  if (user.role === 'Artisan') {
+    const profile = await Artisan.findOne({ user: user._id }).lean();
+    if (!profile) {
+      return {
+        role: 'Artisan',
+        greeting: `Good morning, ${user.name}`,
+        summary: 'Your artisan profile is not linked yet. Please contact your cluster manager.',
+        items: [],
+        source: 'erp-data',
+        generatedAt,
+      };
+    }
+
+    const [assignments, pendingPays] = await Promise.all([
+      WorkAssignment.find({ artisan: profile._id, status: { $ne: 'Completed' } })
+        .populate({
+          path: 'production',
+          select: 'planNumber status product',
+          populate: { path: 'product', select: 'name' },
+        })
+        .lean(),
+      Payment.find({ artisan: profile._id, paymentStatus: 'Pending' }).select('amount').lean(),
+    ]);
+
+    const pendingUnits = assignments.reduce(
+      (sum, a) => sum + Math.max(0, (a.assignedQuantity || 0) - (a.completedQuantity || 0)),
+      0
+    );
+    const pendingWages = Number(pendingPays.reduce((s, p) => s + (p.amount || 0), 0).toFixed(2));
+    const items = [];
+
+    if (assignments.length > 0) {
+      const first = assignments[0];
+      items.push({
+        id: 'artisan-work',
+        severity: 'info',
+        title: `${assignments.length} active craft batch(es) (${pendingUnits} units left)`,
+        detail: `Next up: ${first.production?.product?.name || first.production?.planNumber || 'Assigned batch'} (${first.completedQuantity}/${first.assignedQuantity} completed).`,
+        actionLabel: 'Update My Work',
+        actionTo: '/production',
+      });
+    } else {
+      items.push({
+        id: 'artisan-idle',
+        severity: 'success',
+        title: 'All assigned batches completed',
+        detail: 'You have no pending craft units right now.',
+        actionLabel: 'View Work History',
+        actionTo: '/production',
+      });
+    }
+
+    if (pendingWages > 0) {
+      items.push({
+        id: 'artisan-wages',
+        severity: 'warning',
+        title: `₹${pendingWages.toLocaleString('en-IN')} pending wage payout`,
+        detail: `${pendingPays.length} payment record(s) awaiting settlement.`,
+        actionLabel: 'View Payments',
+        actionTo: '/payments',
+      });
+    }
+
+    return {
+      role: 'Artisan',
+      greeting: `Good morning, ${profile.name}`,
+      summary:
+        assignments.length > 0
+          ? `You have ${pendingUnits} unit(s) remaining across ${assignments.length} active batch(es).`
+          : 'You are all caught up on your assigned craft work today.',
+      items,
+      source: 'erp-data',
+      generatedAt,
+    };
+  }
+
+  const now = new Date();
+  const threeDaysFromNow = new Date(now);
+  threeDaysFromNow.setDate(threeDaysFromNow.getDate() + 3);
+
+  const [delayedOrders, dueSoonOrders, lowStockMaterials, attentionPlans, pendingPayments] =
+    await Promise.all([
+      Order.find({
+        expectedDeliveryDate: { $lt: now },
+        status: { $nin: ['Completed', 'Delivered', 'Cancelled', 'Shipped'] },
+      })
+        .populate('customer', 'name')
+        .select('orderNumber expectedDeliveryDate customer')
+        .limit(5)
+        .lean(),
+      Order.find({
+        expectedDeliveryDate: { $gte: now, $lte: threeDaysFromNow },
+        status: { $nin: ['Completed', 'Delivered', 'Cancelled', 'Shipped'] },
+      })
+        .select('orderNumber expectedDeliveryDate')
+        .limit(5)
+        .lean(),
+      RawMaterial.find({ $expr: { $lte: ['$availableStock', '$minimumStock'] } })
+        .sort({ availableStock: 1 })
+        .select('name availableStock minimumStock unit')
+        .limit(5)
+        .lean(),
+      Production.find({ status: { $in: ['Materials Pending', 'Quality Check'] } })
+        .populate('product', 'name')
+        .select('planNumber status product')
+        .limit(6)
+        .lean(),
+      Payment.aggregate([
+        { $match: { paymentStatus: 'Pending' } },
+        { $group: { _id: null, count: { $sum: 1 }, total: { $sum: '$amount' } } },
+      ]),
+    ]);
+
+  const items = [];
+
+  if (delayedOrders.length > 0) {
+    items.push({
+      id: 'delayed-orders',
+      severity: 'critical',
+      title: `${delayedOrders.length} overdue order(s) need attention`,
+      detail: `Includes ${delayedOrders
+        .slice(0, 2)
+        .map((o) => `${o.orderNumber} (${o.customer?.name || 'Customer'})`)
+        .join(', ')}.`,
+      actionLabel: 'Review Orders',
+      actionTo: '/orders',
+    });
+  } else if (dueSoonOrders.length > 0) {
+    items.push({
+      id: 'due-soon-orders',
+      severity: 'warning',
+      title: `${dueSoonOrders.length} order(s) due within 3 days`,
+      detail: `Upcoming: ${dueSoonOrders.map((o) => o.orderNumber).join(', ')}.`,
+      actionLabel: 'Track Orders',
+      actionTo: '/orders',
+    });
+  }
+
+  if (lowStockMaterials.length > 0) {
+    items.push({
+      id: 'low-stock',
+      severity: 'critical',
+      title: `${lowStockMaterials.length} raw material(s) at or below minimum stock`,
+      detail: lowStockMaterials
+        .slice(0, 3)
+        .map((m) => `${m.name} (${m.availableStock}/${m.minimumStock} ${m.unit})`)
+        .join(', '),
+      actionLabel: 'Create PO',
+      actionTo: '/procurement',
+    });
+  }
+
+  const qcPlans = attentionPlans.filter((p) => p.status === 'Quality Check');
+  const matPendingPlans = attentionPlans.filter((p) => p.status === 'Materials Pending');
+
+  if (qcPlans.length > 0) {
+    items.push({
+      id: 'qc-plans',
+      severity: 'info',
+      title: `${qcPlans.length} batch(es) waiting for Quality Inspection`,
+      detail: qcPlans.map((p) => p.planNumber).join(', '),
+      actionLabel: 'Inspect Quality',
+      actionTo: '/quality',
+    });
+  } else if (matPendingPlans.length > 0) {
+    items.push({
+      id: 'mat-pending-plans',
+      severity: 'warning',
+      title: `${matPendingPlans.length} production plan(s) waiting on materials`,
+      detail: matPendingPlans.map((p) => p.planNumber).join(', '),
+      actionLabel: 'View Production',
+      actionTo: '/production',
+    });
+  }
+
+  const pendingPayCount = pendingPayments[0]?.count || 0;
+  const pendingPayTotal = Number((pendingPayments[0]?.total || 0).toFixed(2));
+  if (pendingPayCount > 0) {
+    items.push({
+      id: 'pending-payments',
+      severity: 'warning',
+      title: `₹${pendingPayTotal.toLocaleString('en-IN')} in pending artisan wages`,
+      detail: `${pendingPayCount} wage record(s) ready for Admin settlement.`,
+      actionLabel: 'Settle Wages',
+      actionTo: '/payments',
+    });
+  }
+
+  if (items.length === 0) {
+    items.push({
+      id: 'all-clear',
+      severity: 'success',
+      title: 'All cluster operations are on track',
+      detail: 'No overdue orders, material shortages, or pending quality bottlenecks today.',
+      actionLabel: 'View Production',
+      actionTo: '/production',
+    });
+  }
+
+  let summary = items.map((i) => i.title).slice(0, 2).join(' • ');
+  let source = 'erp-data';
+
+  const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
+  if (geminiApiKey) {
+    try {
+      const response = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': geminiApiKey,
+          },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text:
+                      'Summarize these Kottravai ArtisanERP morning operational alerts in 1-2 short, friendly sentences for the cluster manager. Only use these exact facts:\n' +
+                      JSON.stringify(items.map((i) => ({ title: i.title, detail: i.detail }))),
+                  },
+                ],
+              },
+            ],
+          }),
+          signal: AbortSignal.timeout(8000),
+        }
+      );
+      const payload = await response.json();
+      const text = payload?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (response.ok && text) {
+        summary = text;
+        source = 'gemini-3.5-flash-lite';
+      }
+    } catch {
+      // Keep deterministic summary
+    }
+  }
+
+  return {
+    role: user.role,
+    greeting: `Good morning, ${user.name}`,
+    summary,
+    items: items.slice(0, 4),
+    source,
+    generatedAt,
+  };
 }
