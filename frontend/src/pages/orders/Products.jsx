@@ -1,7 +1,9 @@
+
 import {
   AlertCircle,
   Clock,
   Eye,
+  Image,
   ImagePlus,
   LayoutGrid,
   List,
@@ -18,7 +20,7 @@ import SearchBar from '../../components/common/SearchBar';
 import MainLayout from '../../components/layout/MainLayout';
 import api from '../../services/api';
 import { formatCurrency } from '../../utils/formatters';
-import { getProductImage, handleImageError } from '../../utils/productImages';
+import { getProductImage } from '../../utils/productImages';
 
 const EMPTY_PRODUCT = {
   name: '',
@@ -32,6 +34,37 @@ const EMPTY_PRODUCT = {
   isActive: true,
   materialRecipe: [],
 };
+
+// Default image icon when product image is unavailable.
+function ProductImage({ src, alt, className = '' }) {
+  const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [src]);
+
+  if (!src || imageError) {
+    return (
+      <div
+        className={`${className} flex items-center justify-center bg-[#F0E9DC]`}
+      >
+        <Image
+          className="w-10 h-10 text-[#B8A994]"
+          strokeWidth={1.5}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      onError={() => setImageError(true)}
+      className={className}
+    />
+  );
+}
 
 export default function Products() {
   const [products, setProducts] = useState([]);
@@ -224,7 +257,11 @@ export default function Products() {
     'w-full px-3 py-2 rounded-xl border border-[#E3D8C8] bg-white text-sm text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#8B4513]';
 
   const detailImages = detailProduct
-    ? (detailProduct.gallery?.length ? detailProduct.gallery : [getProductImage(detailProduct)])
+    ? detailProduct.gallery?.length
+      ? detailProduct.gallery
+      : getProductImage(detailProduct)
+        ? [getProductImage(detailProduct)]
+        : []
     : [];
 
   return (
@@ -356,12 +393,12 @@ export default function Products() {
                   onClick={() => openDetailModal(product)}
                   className="relative aspect-[4/3] bg-[#F0E9DC] cursor-pointer overflow-hidden group"
                 >
-                  <img
+                  <ProductImage
                     src={getProductImage(product)}
                     alt={product.name}
-                    onError={handleImageError()}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
+
                   <span
                     className={`absolute top-3 right-3 px-2.5 py-0.5 rounded-full text-[11px] font-semibold backdrop-blur-sm ${
                       product.isActive
@@ -475,10 +512,9 @@ export default function Products() {
                           onClick={() => openDetailModal(product)}
                           className="flex items-center gap-3 cursor-pointer"
                         >
-                          <img
+                          <ProductImage
                             src={getProductImage(product)}
                             alt={product.name}
-                            onError={handleImageError()}
                             className="w-11 h-11 rounded-xl object-cover border border-[#E3D8C8] shrink-0"
                           />
                           <div className="min-w-0">
@@ -595,10 +631,9 @@ export default function Products() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div className="space-y-3">
               <div className="aspect-square rounded-2xl overflow-hidden border border-[#E3D8C8] bg-[#F0E9DC]">
-                <img
-                  src={detailImages[activeGalleryIdx] || getProductImage(detailProduct)}
+                <ProductImage
+                  src={detailImages[activeGalleryIdx] || ''}
                   alt={detailProduct.name}
-                  onError={handleImageError()}
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -613,10 +648,9 @@ export default function Products() {
                         idx === activeGalleryIdx ? 'border-[#8B4513]' : 'border-[#E3D8C8]'
                       }`}
                     >
-                      <img
+                      <ProductImage
                         src={imgUrl}
                         alt={`${detailProduct.name} view ${idx + 1}`}
-                        onError={handleImageError()}
                         className="w-full h-full object-cover"
                       />
                     </button>

@@ -1,3 +1,4 @@
+
 import {
   AlertCircle,
   AlertTriangle,
@@ -15,6 +16,7 @@ import Loader from '../../components/common/Loader';
 import Modal from '../../components/common/Modal';
 import SearchBar from '../../components/common/SearchBar';
 import MainLayout from '../../components/layout/MainLayout';
+import { useSocket } from '../../context/SocketContext';
 import api from '../../services/api';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { KOTTRAVAI_COCONUT_FALLBACK, getProductImage, handleImageError } from '../../utils/productImages';
@@ -35,6 +37,8 @@ const MOVEMENT_BADGE = {
 };
 
 export default function Inventory() {
+  const socket = useSocket();
+
   const [activeTab, setActiveTab] = useState('materials');
 
   const [materials, setMaterials] = useState([]);
@@ -171,6 +175,29 @@ export default function Inventory() {
     setMatLoading(true);
     setReloadKey((k) => k + 1);
   }, []);
+
+  // Real-time inventory refresh through Socket.IO
+  useEffect(() => {
+    if (!socket) return undefined;
+
+    const handleInventoryUpdated = () => {
+      triggerReload();
+
+      if (activeTab === 'finished') {
+        setFinLoading(true);
+      }
+
+      if (activeTab === 'movements') {
+        setMovLoading(true);
+      }
+    };
+
+    socket.on('inventory:updated', handleInventoryUpdated);
+
+    return () => {
+      socket.off('inventory:updated', handleInventoryUpdated);
+    };
+  }, [socket, triggerReload, activeTab]);
 
   function openCreateModal() {
     setEditingMaterial(null);

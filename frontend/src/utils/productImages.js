@@ -1,3 +1,4 @@
+
 export const KOTTRAVAI_LOGO = '/assets/brand/kottravai-logo.webp';
 export const KOTTRAVAI_HERO = '/assets/brand/hero-craft.webp';
 export const KOTTRAVAI_COCONUT_FALLBACK = '/assets/brand/coconut-craft.webp';
@@ -28,11 +29,13 @@ const SKU_IMAGE_MAP = {
 };
 
 export function getProductImage(product) {
-  if (!product) return KOTTRAVAI_COCONUT_FALLBACK;
-  if (typeof product === 'string') return product || KOTTRAVAI_COCONUT_FALLBACK;
+  if (!product) return '';
+  if (typeof product === 'string') return product;
   if (product.image) return product.image;
-  if (product.sku && SKU_IMAGE_MAP[product.sku]) return SKU_IMAGE_MAP[product.sku];
-  return KOTTRAVAI_COCONUT_FALLBACK;
+  if (product.sku && SKU_IMAGE_MAP[product.sku]) {
+    return SKU_IMAGE_MAP[product.sku];
+  }
+  return '';
 }
 
 export function getArtisanPhoto(artisan) {

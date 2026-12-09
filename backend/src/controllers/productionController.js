@@ -1,3 +1,4 @@
+
 import Order from '../models/Order.js';
 import Product from '../models/Product.js';
 import Production from '../models/Production.js';
@@ -16,6 +17,7 @@ import {
   validateProductionInput,
   validateProductionStatusInput,
 } from '../validators/productionValidator.js';
+import { emitInventoryUpdated } from '../socket/socketServer.js';
 
 const VALID_PRODUCTION_TRANSITIONS = {
   Planned: ['Materials Pending', 'Ready', 'Cancelled'],
@@ -351,7 +353,9 @@ export async function updateProductionStatus(req, res, next) {
 
     const { status, note } = validation.data;
 
-    const updated = await runWithTransaction(async (session) => {
+    const result = await runWithTransaction(async (session) => {
+      let inventoryChanged = false;
+
       const production = await Production.findById(req.params.id).session(session);
       if (!production) {
         const error = new Error('Production plan not found.');
@@ -381,9 +385,11 @@ export async function updateProductionStatus(req, res, next) {
         const checks = await QualityCheck.find({ production: production._id })
           .select('inspectionType inspectedQuantity acceptedQuantity reworkQuantity reworkInspectedQuantity reworkStatus')
           .session(session);
+
         const totalInitialInspected = checks
           .filter((c) => c.inspectionType !== 'Rework')
           .reduce((sum, c) => sum + c.inspectedQuantity, 0);
+
         const openRework = checks.reduce((sum, c) => {
           if (['Pending Rework', 'In Rework'].includes(c.reworkStatus)) {
             return sum + Math.max(0, c.reworkQuantity - (c.reworkInspectedQuantity || 0));
@@ -473,6 +479,8 @@ export async function updateProductionStatus(req, res, next) {
                   session,
                 });
               }
+
+              inventoryChanged = true;
               production.materialsConsumed = true;
               production.materialsConsumedAt = claimed.materialsConsumedAt;
             } catch (consumeErr) {
@@ -500,6 +508,8 @@ export async function updateProductionStatus(req, res, next) {
             session,
           });
         }
+
+        inventoryChanged = true;
         production.materialsConsumed = false;
         production.materialsConsumedAt = null;
       }
@@ -529,9 +539,11 @@ export async function updateProductionStatus(req, res, next) {
           })
             .select('status')
             .session(session);
+
           const allAtQcOrDone =
             siblingPlans.length > 0 &&
             siblingPlans.every((p) => ['Quality Check', 'Completed'].includes(p.status));
+
           if (allAtQcOrDone && orderDoc.status === 'In Production') {
             orderDoc.status = 'Quality Check';
             await orderDoc.save(session ? { session } : {});
@@ -539,8 +551,14 @@ export async function updateProductionStatus(req, res, next) {
         }
       }
 
-      return production;
+      return { production, inventoryChanged };
     });
+
+    const { production: updated, inventoryChanged } = result;
+
+    if (inventoryChanged) {
+      emitInventoryUpdated();
+    }
 
     await updated.populate([
       {

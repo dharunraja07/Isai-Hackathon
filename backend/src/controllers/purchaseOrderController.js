@@ -1,3 +1,4 @@
+
 import PurchaseOrder, { PURCHASE_STATUSES } from '../models/PurchaseOrder.js';
 import RawMaterial from '../models/RawMaterial.js';
 import Supplier from '../models/Supplier.js';
@@ -10,6 +11,7 @@ import {
 } from '../utils/apiHelpers.js';
 import { runWithTransaction } from '../utils/transactionHelper.js';
 import { validatePurchaseOrderInput } from '../validators/inventoryValidator.js';
+import { emitInventoryUpdated } from '../socket/socketServer.js';
 
 function generatePoNumber() {
   const year = new Date().getFullYear();
@@ -348,6 +350,8 @@ export async function receivePurchaseOrder(req, res, next) {
       await po.save(session ? { session } : {});
       return po;
     });
+
+    emitInventoryUpdated();
 
     await updatedPo.populate('supplier', 'name phone email');
 

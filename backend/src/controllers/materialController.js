@@ -1,3 +1,4 @@
+
 import RawMaterial from '../models/RawMaterial.js';
 import StockMovement from '../models/StockMovement.js';
 import { recordStockAdjustment, recordStockIn, recordStockOut } from '../services/stockService.js';
@@ -9,6 +10,7 @@ import {
 } from '../utils/apiHelpers.js';
 import { runWithTransaction } from '../utils/transactionHelper.js';
 import { validateMaterialInput } from '../validators/inventoryValidator.js';
+import { emitInventoryUpdated } from '../socket/socketServer.js';
 
 export async function getMaterials(req, res, next) {
   try {
@@ -172,6 +174,8 @@ export async function createMaterial(req, res, next) {
       return created;
     });
 
+    emitInventoryUpdated();
+
     return res.status(201).json({
       success: true,
       message: 'Raw material created successfully',
@@ -203,7 +207,7 @@ export async function updateMaterial(req, res, next) {
 
     const { name, category, unit, availableStock, minimumStock, unitCost } = validation.data;
 
-    const updatedMaterial = await runWithTransaction(async (session) => {
+    const { material: updatedMaterial, stockChanged } = await runWithTransaction(async (session) => {
       const existing = await RawMaterial.findById(req.params.id).session(session);
       if (!existing) {
         const error = new Error('Raw material not found.');
@@ -235,11 +239,16 @@ export async function updateMaterial(req, res, next) {
           userId: req.user._id,
           session,
         });
-        return result.material;
+
+        return { material: result.material, stockChanged: true };
       }
 
-      return existing;
+      return { material: existing, stockChanged: false };
     });
+
+    if (stockChanged) {
+      emitInventoryUpdated();
+    }
 
     return res.status(200).json({
       success: true,
@@ -303,6 +312,8 @@ export async function adjustMaterialStock(req, res, next) {
       error.statusCode = 400;
       throw error;
     });
+
+    emitInventoryUpdated();
 
     return res.status(200).json({
       success: true,
