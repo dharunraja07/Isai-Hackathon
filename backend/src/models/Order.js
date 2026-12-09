@@ -112,6 +112,11 @@ const orderSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
     },
+    clientRequestId: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+    },
   },
   {
     timestamps: true,
@@ -120,6 +125,10 @@ const orderSchema = new mongoose.Schema(
 
 orderSchema.index({ customer: 1, orderDate: -1 });
 orderSchema.index({ status: 1, paymentStatus: 1 });
+orderSchema.index(
+  { createdBy: 1, clientRequestId: 1 },
+  { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } }
+);
 
 const Order = mongoose.model('Order', orderSchema);
 
