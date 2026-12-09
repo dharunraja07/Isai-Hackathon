@@ -1,5 +1,6 @@
 import { AlertCircle, Eye, MapPin, Pencil, Plus, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import ArtisanAvatar from '../../components/common/ArtisanAvatar';
 import Button from '../../components/common/Button';
 import Loader from '../../components/common/Loader';
 import Modal from '../../components/common/Modal';
@@ -15,6 +16,8 @@ import {
 
 const EMPTY_ARTISAN = {
   name: '',
+  email: '',
+  password: '',
   artisanCode: '',
   phone: '',
   skills: '',
@@ -93,6 +96,8 @@ export default function Artisans() {
     setEditingArtisan(artisan);
     setFormData({
       name: artisan.name || '',
+      email: artisan.user?.email || '',
+      password: '',
       artisanCode: artisan.artisanCode || '',
       phone: artisan.phone || '',
       skills: (artisan.skills || []).join(', '),
@@ -236,11 +241,10 @@ export default function Artisans() {
               >
                 <div className="space-y-3">
                   <div className="flex items-start gap-3">
-                    <img
-                      src={getArtisanPhoto(artisan)}
-                      alt={artisan.name}
-                      onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
-                      className="w-14 h-14 rounded-2xl object-cover border border-[#D4A373] shrink-0"
+                    <ArtisanAvatar
+                      artisan={artisan}
+                      className="w-14 h-14 rounded-2xl border border-[#D4A373]"
+                      textClassName="text-lg"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
@@ -372,16 +376,6 @@ export default function Artisans() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#78716C] mb-1">Artisan ID</label>
-              <input
-                type="text"
-                value={formData.artisanCode}
-                onChange={(e) => setFormData({ ...formData, artisanCode: e.target.value })}
-                placeholder="KTV-ART-005"
-                className={inputClass}
-              />
-            </div>
-            <div>
               <label className="block text-xs font-medium text-[#78716C] mb-1">Phone Number</label>
               <input
                 type="text"
@@ -391,6 +385,51 @@ export default function Artisans() {
                 className={inputClass}
               />
             </div>
+            {!editingArtisan && (
+              <>
+                <div>
+                  <label className="block text-xs font-medium text-[#78716C] mb-1">
+                    Login Email Address
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    placeholder="artisan@kottravai.in"
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#78716C] mb-1">
+                    Login Password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    placeholder="At least 6 characters"
+                    className={inputClass}
+                  />
+                </div>
+              </>
+            )}
+            {editingArtisan && formData.artisanCode && (
+              <div>
+                <label className="block text-xs font-medium text-[#78716C] mb-1">
+                  Artisan ID (Auto-Generated)
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={formData.artisanCode}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E3D8C8] bg-[#F0E9DC]/70 text-sm text-[#78716C] cursor-not-allowed"
+                />
+              </div>
+            )}
             <div>
               <label className="block text-xs font-medium text-[#78716C] mb-1">
                 Cluster Location
@@ -441,10 +480,7 @@ export default function Artisans() {
             </div>
           </div>
 
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setFormOpen(false)}>
-              Cancel
-            </Button>
+          <div className="flex justify-end">
             <Button type="submit" loading={saving}>
               {editingArtisan ? 'Save Changes' : 'Register Artisan'}
             </Button>
@@ -465,11 +501,10 @@ export default function Artisans() {
           <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-[#F0E9DC]/70 border border-[#E3D8C8]">
               <div className="flex items-center gap-4">
-                <img
-                  src={getArtisanPhoto(details.artisan)}
-                  alt={details.artisan.name}
-                  onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
-                  className="w-16 h-16 rounded-2xl object-cover border border-[#D4A373] shrink-0"
+                <ArtisanAvatar
+                  artisan={details.artisan}
+                  className="w-16 h-16 rounded-2xl border border-[#D4A373]"
+                  textClassName="text-xl"
                 />
                 <div>
                   <p className="text-xs font-mono font-semibold text-[#8B4513]">

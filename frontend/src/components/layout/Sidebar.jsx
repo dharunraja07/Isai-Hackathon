@@ -86,7 +86,7 @@ const MENU_GROUPS = [
         roles: ['Admin', 'Manager'],
       },
       { label: 'Reports', to: '/reports', icon: FileBarChart2, roles: ['Admin', 'Manager'] },
-      { label: 'Users & Access', to: '/users', icon: ShieldCheck, roles: ['Admin'] },
+      { label: 'Users & Access', to: '/users', icon: ShieldCheck, roles: ['Admin', 'Manager'] },
       {
         label: 'Settings',
         to: '/settings',
@@ -224,8 +224,16 @@ export default function Sidebar({ isOpen, onClose, collapsed, onToggleCollapse }
               collapsed ? 'justify-center' : ''
             }`}
           >
-            <div className="w-8 h-8 rounded-full bg-[#8B4513]/15 text-[#8B4513] flex items-center justify-center text-xs font-bold shrink-0">
-              {user?.name?.charAt(0)?.toUpperCase() || 'A'}
+            <div className="w-8 h-8 rounded-full overflow-hidden bg-[#8B4513]/15 text-[#8B4513] flex items-center justify-center text-xs font-bold shrink-0">
+              {user?.profilePicture ? (
+                <img
+                  src={user.profilePicture}
+                  alt={user.name || 'Profile'}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                user?.name?.charAt(0)?.toUpperCase() || 'A'
+              )}
             </div>
             {!collapsed && (
               <div className="min-w-0">

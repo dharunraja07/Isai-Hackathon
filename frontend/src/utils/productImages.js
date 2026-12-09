@@ -36,9 +36,9 @@ export function getProductImage(product) {
 }
 
 export function getArtisanPhoto(artisan) {
-  if (!artisan) return KOTTRAVAI_ARTISAN_FALLBACK;
+  if (!artisan) return '';
   if (artisan.photo) return artisan.photo;
-  return KOTTRAVAI_ARTISAN_FALLBACK;
+  return '';
 }
 
 export function handleImageError(fallback = KOTTRAVAI_COCONUT_FALLBACK) {

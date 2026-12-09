@@ -1,3 +1,5 @@
+import { isValidPhone } from '../utils/apiHelpers.js';
+
 const PUBLIC_REGISTRATION_ROLES = ['Artisan'];
 
 export function validateRegisterInput(body = {}) {
@@ -65,7 +67,11 @@ export function validateCreateManagerInput(body = {}) {
 export function validateProfileUpdateInput(body = {}) {
   const errors = [];
   const name = typeof body.name === 'string' ? body.name.trim() : undefined;
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : undefined;
   const phone = typeof body.phone === 'string' ? body.phone.trim() : undefined;
+  const address = typeof body.address === 'string' ? body.address.trim() : undefined;
+  const profilePicture =
+    typeof body.profilePicture === 'string' ? body.profilePicture.trim() : undefined;
 
   if (body.role !== undefined || body.isActive !== undefined || body.approvalStatus !== undefined) {
     errors.push('Role, activation status, and approval status cannot be modified through profile update.');
@@ -74,8 +80,14 @@ export function validateProfileUpdateInput(body = {}) {
   if (name !== undefined && (name.length < 2 || name.length > 80)) {
     errors.push('Name must be between 2 and 80 characters long.');
   }
-  if (phone !== undefined && phone.length > 20) {
-    errors.push('Phone number cannot exceed 20 characters.');
+  if (email !== undefined && !/^\S+@\S+\.\S+$/.test(email)) {
+    errors.push('A valid email address is required.');
+  }
+  if (phone !== undefined && phone !== '' && !isValidPhone(phone)) {
+    errors.push('A valid mobile number (at least 7 digits) is required.');
+  }
+  if (address !== undefined && address.length > 300) {
+    errors.push('Address cannot exceed 300 characters.');
   }
 
   return {
@@ -83,7 +95,10 @@ export function validateProfileUpdateInput(body = {}) {
     errors,
     data: {
       ...(name !== undefined ? { name } : {}),
+      ...(email !== undefined ? { email } : {}),
       ...(phone !== undefined ? { phone } : {}),
+      ...(address !== undefined ? { address } : {}),
+      ...(profilePicture !== undefined ? { profilePicture } : {}),
     },
   };
 }

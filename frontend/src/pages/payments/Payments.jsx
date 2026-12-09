@@ -8,6 +8,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import ArtisanAvatar from '../../components/common/ArtisanAvatar';
 import Button from '../../components/common/Button';
 import Loader from '../../components/common/Loader';
 import Modal from '../../components/common/Modal';
@@ -296,11 +297,9 @@ export default function Payments() {
                   <div key={pay._id} className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <img
-                          src={getArtisanPhoto(pay.artisan)}
-                          alt={pay.artisan?.name || 'Artisan'}
-                          onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
-                          className="w-10 h-10 rounded-full object-cover border border-[#D4A373] shrink-0"
+                        <ArtisanAvatar
+                          artisan={pay.artisan}
+                          className="w-10 h-10 rounded-full border border-[#D4A373]"
                         />
                         <div className="min-w-0">
                           <p className="font-semibold text-sm text-[#292524] truncate">
@@ -368,11 +367,9 @@ export default function Payments() {
                       <tr key={pay._id} className="hover:bg-[#F0E9DC]/40 transition-colors">
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2.5">
-                            <img
-                              src={getArtisanPhoto(pay.artisan)}
-                              alt={pay.artisan?.name || 'Artisan'}
-                              onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
-                              className="w-9 h-9 rounded-full object-cover border border-[#D4A373]"
+                            <ArtisanAvatar
+                              artisan={pay.artisan}
+                              className="w-9 h-9 rounded-full border border-[#D4A373]"
                             />
                             <div>
                               <p className="font-semibold text-[#292524]">

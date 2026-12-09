@@ -2,10 +2,18 @@ import { X } from 'lucide-react';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
-export default function Modal({ isOpen, onClose, title, subtitle = '', size = 'md', children }) {
+export default function Modal({
+  isOpen,
+  onClose,
+  title,
+  subtitle = '',
+  size = 'md',
+  showCloseButton = true,
+  children,
+}) {
   const { t } = useTranslation();
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !showCloseButton) return;
 
     function handleKeyDown(e) {
       if (e.key === 'Escape') {
@@ -15,7 +23,7 @@ export default function Modal({ isOpen, onClose, title, subtitle = '', size = 'm
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, showCloseButton, onClose]);
 
   if (!isOpen) return null;
 
@@ -38,14 +46,16 @@ export default function Modal({ isOpen, onClose, title, subtitle = '', size = 'm
             <h2 className="text-base sm:text-lg font-semibold text-[#292524] truncate">{title}</h2>
             {subtitle && <p className="text-xs text-[#78716C] mt-0.5">{subtitle}</p>}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 -mr-1 rounded-xl text-[#78716C] hover:bg-[#E3D8C8]/60 hover:text-[#292524] transition cursor-pointer shrink-0"
-            aria-label={t('Close modal')}
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {showCloseButton && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 -mr-1 rounded-xl text-[#78716C] hover:bg-[#E3D8C8]/60 hover:text-[#292524] transition cursor-pointer shrink-0"
+              aria-label={t('Close modal')}
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
         </div>
 
         <div className="p-4 sm:p-6 overflow-y-auto">{children}</div>

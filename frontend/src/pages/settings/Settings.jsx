@@ -59,6 +59,16 @@ export default function Settings() {
               <p className="text-[#78716C]">
                 Email: <span className="font-medium text-[#292524]">{user?.email}</span>
               </p>
+              {user?.phone && (
+                <p className="text-[#78716C]">
+                  Mobile: <span className="font-medium text-[#292524]">{user.phone}</span>
+                </p>
+              )}
+              {user?.address && (
+                <p className="text-[#78716C]">
+                  Address: <span className="font-medium text-[#292524]">{user.address}</span>
+                </p>
+              )}
               <p className="text-[#78716C]">
                 Role:{' '}
                 <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#8B4513]/15 text-[#8B4513]">

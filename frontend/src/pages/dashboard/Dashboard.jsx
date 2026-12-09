@@ -13,6 +13,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DashboardCharts from '../../components/charts/DashboardCharts';
+import ArtisanAvatar from '../../components/common/ArtisanAvatar';
 import Loader from '../../components/common/Loader';
 import KpiCards from '../../components/dashboard/KpiCards';
 import MainLayout from '../../components/layout/MainLayout';
@@ -482,11 +483,9 @@ export default function Dashboard() {
                     key={act._id}
                     className="p-3.5 rounded-2xl bg-[#F0E9DC]/55 border border-[#E3D8C8] flex items-start gap-3"
                   >
-                    <img
-                      src={getArtisanPhoto(act.artisan)}
-                      alt={act.artisan?.name || 'Kottravai Artisan'}
-                      onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
-                      className="w-10 h-10 rounded-full object-cover border border-[#D4A373] shrink-0"
+                    <ArtisanAvatar
+                      artisan={act.artisan}
+                      className="w-10 h-10 rounded-full border border-[#D4A373]"
                     />
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-semibold text-[#292524] truncate">

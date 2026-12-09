@@ -37,6 +37,17 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    address: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [300, 'Address cannot exceed 300 characters'],
+    },
+    profilePicture: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     isActive: {
       type: Boolean,
       default: true,

@@ -1,3 +1,5 @@
+import { v2 as cloudinary } from 'cloudinary';
+import { getCloudinaryConfig, isCloudinaryConfigured } from '../config/cloudinary.js';
 import Artisan, { ARTISAN_PAYMENT_TYPES } from '../models/Artisan.js';
 import User from '../models/User.js';
 import { isValidObjectId } from '../utils/apiHelpers.js';
@@ -9,6 +11,7 @@ import {
   validateProfileUpdateInput,
   validateRegisterInput,
 } from '../validators/authValidator.js';
+import { generateNextArtisanCode } from './artisanController.js';
 
 function formatUserResponse(user) {
   return {
@@ -17,16 +20,12 @@ function formatUserResponse(user) {
     email: user.email,
     role: user.role,
     phone: user.phone,
+    address: user.address || '',
+    profilePicture: user.profilePicture || '',
     isActive: user.isActive,
     approvalStatus: user.approvalStatus || 'Approved',
     createdAt: user.createdAt,
   };
-}
-
-function generateArtisanCode() {
-  const suffix = String(Date.now()).slice(-4);
-  const rand = Math.floor(10 + Math.random() * 90);
-  return `KTV-ART-${suffix}${rand}`;
 }
 
 export async function register(req, res, next) {
@@ -152,17 +151,24 @@ export async function approveUser(req, res, next) {
         throw err;
       }
 
+      if (req.user.role === 'Manager' && user.role !== 'Artisan') {
+        const err = new Error('Managers can only approve Artisan accounts.');
+        err.statusCode = 403;
+        throw err;
+      }
+
       if (user.approvalStatus === 'Approved' && user.isActive) {
         // Idempotent check: still ensure Artisan profile exists if role is Artisan
         let existingProfile = null;
         if (user.role === 'Artisan') {
           existingProfile = await Artisan.findOne({ user: user._id }).session(session);
           if (!existingProfile) {
+            const nextCode = await generateNextArtisanCode(session);
             const [createdProfile] = await Artisan.create(
               [
                 {
                   name: user.name,
-                  artisanCode: generateArtisanCode(),
+                  artisanCode: nextCode,
                   phone: user.phone || '0000000000',
                   skills: Array.isArray(req.body?.skills)
                     ? req.body.skills
@@ -202,11 +208,12 @@ export async function approveUser(req, res, next) {
                   .filter(Boolean)
               : ['Handcrafted Artisan'];
 
+          const nextCode = await generateNextArtisanCode(session);
           const [createdProfile] = await Artisan.create(
             [
               {
                 name: user.name,
-                artisanCode: generateArtisanCode(),
+                artisanCode: nextCode,
                 phone: user.phone || '0000000000',
                 skills,
                 paymentType: requestedPaymentType,
@@ -267,6 +274,14 @@ export async function rejectUser(req, res, next) {
       return res.status(404).json({
         success: false,
         message: 'User not found.',
+        data: null,
+      });
+    }
+
+    if (req.user.role === 'Manager' && user.role !== 'Artisan') {
+      return res.status(403).json({
+        success: false,
+        message: 'Managers can only deactivate or reject Artisan accounts.',
         data: null,
       });
     }
@@ -371,30 +386,114 @@ export async function getMe(req, res) {
   });
 }
 
+async function applyProfileUpdates(targetUser, body) {
+  const validation = validateProfileUpdateInput(body);
+  if (!validation.isValid) {
+    const isForbiddenField =
+      body?.role !== undefined ||
+      body?.isActive !== undefined ||
+      body?.approvalStatus !== undefined;
+    const err = new Error(validation.errors.join(' '));
+    err.statusCode = isForbiddenField ? 403 : 400;
+    throw err;
+  }
+
+  const updates = validation.data;
+
+  if (updates.email !== undefined && updates.email !== targetUser.email) {
+    const emailInUse = await User.exists({
+      email: updates.email,
+      _id: { $ne: targetUser._id },
+    });
+    if (emailInUse) {
+      const err = new Error('An account with this email address already exists.');
+      err.statusCode = 409;
+      throw err;
+    }
+    targetUser.email = updates.email;
+  }
+
+  if (updates.name !== undefined) targetUser.name = updates.name;
+  if (updates.phone !== undefined) targetUser.phone = updates.phone;
+  if (updates.address !== undefined) targetUser.address = updates.address;
+  if (updates.profilePicture !== undefined) targetUser.profilePicture = updates.profilePicture;
+  await targetUser.save();
+
+  if (targetUser.role === 'Artisan') {
+    const artisanUpdates = {};
+    if (updates.name !== undefined) artisanUpdates.name = updates.name;
+    if (updates.phone !== undefined) artisanUpdates.phone = updates.phone;
+    if (updates.address !== undefined) artisanUpdates.address = updates.address;
+    if (updates.profilePicture !== undefined) artisanUpdates.photo = updates.profilePicture;
+    if (Object.keys(artisanUpdates).length > 0) {
+      await Artisan.findOneAndUpdate({ user: targetUser._id }, { $set: artisanUpdates });
+    }
+  }
+
+  return targetUser;
+}
+
+async function saveProfilePicture(targetUser, file) {
+  if (!file) {
+    const err = new Error('Please attach a profile picture image file.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let imageUrl = '';
+  if (isCloudinaryConfigured()) {
+    cloudinary.config(getCloudinaryConfig());
+    const result = await new Promise((resolve, reject) => {
+      const uploadStream = cloudinary.uploader.upload_stream(
+        { folder: 'artisan-erp/profiles' },
+        (error, uploaded) => {
+          if (error) reject(error);
+          else resolve(uploaded);
+        }
+      );
+      uploadStream.end(file.buffer);
+    });
+    imageUrl = result.secure_url;
+  } else {
+    imageUrl = `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
+  }
+
+  targetUser.profilePicture = imageUrl;
+  await targetUser.save();
+
+  if (targetUser.role === 'Artisan') {
+    await Artisan.findOneAndUpdate(
+      { user: targetUser._id },
+      { $set: { photo: imageUrl } }
+    );
+  }
+
+  return imageUrl;
+}
+
 export async function updateProfile(req, res, next) {
   try {
-    const validation = validateProfileUpdateInput(req.body);
-    if (!validation.isValid) {
-      const isForbiddenField =
-        req.body?.role !== undefined ||
-        req.body?.isActive !== undefined ||
-        req.body?.approvalStatus !== undefined;
-      return res.status(isForbiddenField ? 403 : 400).json({
-        success: false,
-        message: validation.errors.join(' '),
-        data: null,
-      });
-    }
-
-    const updates = validation.data;
-    if (updates.name !== undefined) req.user.name = updates.name;
-    if (updates.phone !== undefined) req.user.phone = updates.phone;
-    await req.user.save();
-
+    const updatedUser = await applyProfileUpdates(req.user, req.body);
     return res.status(200).json({
       success: true,
       message: 'Profile updated successfully',
       data: {
+        user: formatUserResponse(updatedUser),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function uploadProfilePicture(req, res, next) {
+  try {
+    const imageUrl = await saveProfilePicture(req.user, req.file);
+    return res.status(200).json({
+      success: true,
+      message: 'Profile picture updated successfully',
+      data: {
+        imageUrl,
         user: formatUserResponse(req.user),
       },
     });
@@ -403,9 +502,50 @@ export async function updateProfile(req, res, next) {
   }
 }
 
+export async function adminUpdateUserProfile(req, res, next) {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid user ID.', data: null });
+    }
+    const targetUser = await User.findById(req.params.id);
+    if (!targetUser) {
+      return res.status(404).json({ success: false, message: 'User not found.', data: null });
+    }
+    const updatedUser = await applyProfileUpdates(targetUser, req.body);
+    return res.status(200).json({
+      success: true,
+      message: 'User profile updated successfully',
+      data: { user: formatUserResponse(updatedUser) },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function adminUploadUserProfilePicture(req, res, next) {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid user ID.', data: null });
+    }
+    const targetUser = await User.findById(req.params.id);
+    if (!targetUser) {
+      return res.status(404).json({ success: false, message: 'User not found.', data: null });
+    }
+    const imageUrl = await saveProfilePicture(targetUser, req.file);
+    return res.status(200).json({
+      success: true,
+      message: 'User profile picture updated successfully',
+      data: { imageUrl, user: formatUserResponse(targetUser) },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function getAllUsers(req, res, next) {
   try {
-    const users = await User.find().sort({ createdAt: -1 });
+    const filter = req.user.role === 'Manager' ? { role: 'Artisan' } : {};
+    const users = await User.find(filter).sort({ createdAt: -1 });
     return res.status(200).json({
       success: true,
       message: 'Users retrieved successfully',

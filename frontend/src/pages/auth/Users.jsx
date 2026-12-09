@@ -1,9 +1,11 @@
-import { AlertCircle, CheckCircle2, ShieldCheck, UserPlus, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Pencil, ShieldCheck, UserPlus, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import Button from '../../components/common/Button';
+import EditProfileModal from '../../components/common/EditProfileModal';
 import Loader from '../../components/common/Loader';
 import Modal from '../../components/common/Modal';
 import MainLayout from '../../components/layout/MainLayout';
+import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
 
 const ROLE_STYLES = {
@@ -26,6 +28,9 @@ const EMPTY_MANAGER = {
 };
 
 export default function Users() {
+  const { user: currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'Admin';
+
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -37,6 +42,7 @@ export default function Users() {
   const [savingMgr, setSavingMgr] = useState(false);
   const [mgrError, setMgrError] = useState('');
   const [actionUserId, setActionUserId] = useState('');
+  const [editingUser, setEditingUser] = useState(null);
 
   useEffect(() => {
     let ignore = false;
@@ -156,18 +162,20 @@ export default function Users() {
                 </p>
               </div>
             </div>
-            <Button
-              onClick={() => {
-                setMgrForm(EMPTY_MANAGER);
-                setMgrError('');
-                setMgrOpen(true);
-              }}
-              size="sm"
-              className="w-full sm:w-auto"
-            >
-              <UserPlus className="w-4 h-4" />
-              Create Manager
-            </Button>
+            {isAdmin && (
+              <Button
+                onClick={() => {
+                  setMgrForm(EMPTY_MANAGER);
+                  setMgrError('');
+                  setMgrOpen(true);
+                }}
+                size="sm"
+                className="w-full sm:w-auto"
+              >
+                <UserPlus className="w-4 h-4" />
+                Create Manager
+              </Button>
+            )}
           </div>
 
           {loading ? (
@@ -206,9 +214,19 @@ export default function Users() {
                       </div>
                     </div>
 
-                    {u.role !== 'Admin' && (
-                      <div className="flex items-center gap-2 pt-1">
-                        {(u.approvalStatus !== 'Approved' || !u.isActive) && (
+                    {(u.role !== 'Admin' || isAdmin) && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {isAdmin && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => setEditingUser(u)}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit
+                          </Button>
+                        )}
+                        {u.role !== 'Admin' && (u.approvalStatus !== 'Approved' || !u.isActive) && (
                           <Button
                             size="sm"
                             loading={actionUserId === u.id}
@@ -219,7 +237,7 @@ export default function Users() {
                             Approve
                           </Button>
                         )}
-                        {u.isActive && (
+                        {u.role !== 'Admin' && u.isActive && (
                           <Button
                             size="sm"
                             variant="secondary"
@@ -252,7 +270,22 @@ export default function Users() {
                   <tbody className="divide-y divide-[#E3D8C8] text-sm">
                     {users.map((u) => (
                       <tr key={u.id} className="hover:bg-[#F0E9DC]/40">
-                        <td className="px-6 py-3.5 font-medium text-[#292524]">{u.name}</td>
+                        <td className="px-6 py-3.5 font-medium text-[#292524]">
+                          <div className="flex items-center gap-2.5">
+                            <span className="w-8 h-8 rounded-full overflow-hidden bg-[#8B4513]/15 text-[#8B4513] flex items-center justify-center text-xs font-bold shrink-0">
+                              {u.profilePicture ? (
+                                <img
+                                  src={u.profilePicture}
+                                  alt={u.name}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                u.name?.charAt(0)?.toUpperCase() || 'U'
+                              )}
+                            </span>
+                            <span>{u.name}</span>
+                          </div>
+                        </td>
                         <td className="px-6 py-3.5 text-xs">
                           <p className="text-[#292524]">{u.email}</p>
                           <p className="text-[#78716C]">{u.phone || '—'}</p>
@@ -285,29 +318,37 @@ export default function Users() {
                           </span>
                         </td>
                         <td className="px-6 py-3.5 text-right">
-                          {u.role !== 'Admin' && (
-                            <div className="inline-flex items-center gap-1.5">
-                              {(u.approvalStatus !== 'Approved' || !u.isActive) && (
-                                <Button
-                                  size="sm"
-                                  loading={actionUserId === u.id}
-                                  onClick={() => handleApprove(u.id)}
-                                >
-                                  Approve
-                                </Button>
-                              )}
-                              {u.isActive && (
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  loading={actionUserId === u.id}
-                                  onClick={() => handleReject(u.id)}
-                                >
-                                  Deactivate
-                                </Button>
-                              )}
-                            </div>
-                          )}
+                          <div className="inline-flex items-center gap-1.5">
+                            {isAdmin && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => setEditingUser(u)}
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                                Edit
+                              </Button>
+                            )}
+                            {u.role !== 'Admin' && (u.approvalStatus !== 'Approved' || !u.isActive) && (
+                              <Button
+                                size="sm"
+                                loading={actionUserId === u.id}
+                                onClick={() => handleApprove(u.id)}
+                              >
+                                Approve
+                              </Button>
+                            )}
+                            {u.role !== 'Admin' && u.isActive && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                loading={actionUserId === u.id}
+                                onClick={() => handleReject(u.id)}
+                              >
+                                Deactivate
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -390,6 +431,15 @@ export default function Users() {
           </div>
         </form>
       </Modal>
+
+      <EditProfileModal
+        isOpen={Boolean(editingUser)}
+        onClose={() => setEditingUser(null)}
+        targetUser={editingUser}
+        onSaved={() => {
+          reloadUsers();
+        }}
+      />
     </MainLayout>
   );
 }

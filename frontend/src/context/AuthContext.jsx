@@ -105,6 +105,10 @@ export function AuthProvider({ children }) {
     };
   }
 
+  const updateUser = useCallback((updatedUser) => {
+    setUser(updatedUser);
+  }, []);
+
   const value = {
     user,
     token,
@@ -114,6 +118,7 @@ export function AuthProvider({ children }) {
     register,
     logout,
     refreshUser,
+    updateUser,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

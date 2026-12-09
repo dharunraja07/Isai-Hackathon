@@ -1,5 +1,6 @@
 import { AlertCircle, Calendar, CalendarCheck, List, Plus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import ArtisanAvatar from '../../components/common/ArtisanAvatar';
 import Button from '../../components/common/Button';
 import Loader from '../../components/common/Loader';
 import Modal from '../../components/common/Modal';
@@ -324,11 +325,10 @@ export default function Attendance() {
                         className="flex items-center justify-between gap-2 text-xs"
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <img
-                            src={getArtisanPhoto(rec.artisan)}
-                            alt={rec.artisan?.name}
-                            onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
-                            className="w-6 h-6 rounded-full object-cover border border-[#D4A373] shrink-0"
+                          <ArtisanAvatar
+                            artisan={rec.artisan}
+                            className="w-6 h-6 rounded-full border border-[#D4A373]"
+                            textClassName="text-[10px]"
                           />
                           <span className="font-medium text-[#292524] truncate">
                             {rec.artisan?.name || 'Artisan'}
@@ -359,11 +359,9 @@ export default function Attendance() {
                   <div key={rec._id} className="p-4 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <img
-                          src={getArtisanPhoto(rec.artisan)}
-                          alt={rec.artisan?.name}
-                          onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
-                          className="w-9 h-9 rounded-full object-cover border border-[#D4A373] shrink-0"
+                        <ArtisanAvatar
+                          artisan={rec.artisan}
+                          className="w-9 h-9 rounded-full border border-[#D4A373]"
                         />
                         <div className="min-w-0">
                           <p className="font-semibold text-sm text-[#292524] truncate">
@@ -411,11 +409,9 @@ export default function Attendance() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2.5">
-                            <img
-                              src={getArtisanPhoto(rec.artisan)}
-                              alt={rec.artisan?.name}
-                              onError={handleImageError(KOTTRAVAI_ARTISAN_FALLBACK)}
-                              className="w-8 h-8 rounded-full object-cover border border-[#D4A373]"
+                            <ArtisanAvatar
+                              artisan={rec.artisan}
+                              className="w-8 h-8 rounded-full border border-[#D4A373]"
                             />
                             <div>
                               <p className="font-semibold text-[#292524]">

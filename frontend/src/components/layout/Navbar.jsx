@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   Settings,
+  UserPen,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -15,6 +16,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
 import Button from '../common/Button';
+import EditProfileModal from '../common/EditProfileModal';
 import TranslationTree from '../common/TranslationTree';
 
 export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
@@ -26,6 +28,7 @@ export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
   const [lowStockAlerts, setLowStockAlerts] = useState([]);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
 
   const isArtisan = user?.role === 'Artisan';
   const [today] = useState(() => new Date());
@@ -197,6 +200,17 @@ export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
             }}
             className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-[#E3D8C8] bg-[#F0E9DC]/70 hover:bg-[#F0E9DC] text-xs cursor-pointer"
           >
+            {user?.profilePicture ? (
+              <img
+                src={user.profilePicture}
+                alt={user.name || 'Profile'}
+                className="w-6 h-6 rounded-full object-cover border border-[#D4A373] shrink-0"
+              />
+            ) : (
+              <span className="w-6 h-6 rounded-full bg-[#8B4513]/15 text-[#8B4513] flex items-center justify-center text-[11px] font-bold shrink-0">
+                {user?.name?.charAt(0)?.toUpperCase() || 'A'}
+              </span>
+            )}
             <span className="hidden sm:inline font-medium text-[#292524] max-w-[110px] truncate">
               {user?.name}
             </span>
@@ -207,15 +221,26 @@ export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
           </button>
 
           {profileOpen && (
-            <div className="absolute right-0 mt-2 w-48 bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-lg p-2 z-30 text-xs">
+            <div className="absolute right-0 mt-2 w-52 bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-lg p-2 z-30 text-xs">
               <div className="px-2.5 py-2 border-b border-[#E3D8C8]">
                 <p className="font-semibold text-[#292524] truncate">{user?.name}</p>
                 <p className="text-[11px] text-[#78716C] truncate">{user?.email}</p>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileOpen(false);
+                  setEditProfileOpen(true);
+                }}
+                className="mt-1 w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-[#292524] hover:bg-[#F0E9DC] cursor-pointer text-left"
+              >
+                <UserPen className="w-3.5 h-3.5 text-[#8B4513]" />
+                Edit Profile
+              </button>
               <Link
                 to="/settings"
                 onClick={() => setProfileOpen(false)}
-                className="mt-1 flex items-center gap-2 px-2.5 py-2 rounded-xl text-[#292524] hover:bg-[#F0E9DC]"
+                className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-[#292524] hover:bg-[#F0E9DC]"
               >
                 <Settings className="w-3.5 h-3.5 text-[#78716C]" />
                 Settings
@@ -233,6 +258,7 @@ export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
         </div>
       </div>
     </header>
+    <EditProfileModal isOpen={editProfileOpen} onClose={() => setEditProfileOpen(false)} />
     </TranslationTree>
   );
 }

@@ -9,7 +9,26 @@ import {
   isValidObjectId,
   parsePagination,
 } from '../utils/apiHelpers.js';
+import { runWithTransaction } from '../utils/transactionHelper.js';
 import { validateArtisanInput } from '../validators/workforceValidator.js';
+
+export async function generateNextArtisanCode(session = null) {
+  const existing = await Artisan.find({
+    artisanCode: /^(?:ART-KTV|KTV-ART)-\d{1,4}$/i,
+  })
+    .select('artisanCode')
+    .session(session)
+    .lean();
+  let maxNum = 0;
+  for (const row of existing) {
+    const match = row.artisanCode.match(/^(?:ART-KTV|KTV-ART)-(\d{1,4})$/i);
+    const num = match ? Number.parseInt(match[1], 10) : 0;
+    if (Number.isFinite(num) && num > maxNum) {
+      maxNum = num;
+    }
+  }
+  return `ART-KTV-${String(maxNum + 1).padStart(3, '0')}`;
+}
 
 export async function getArtisans(req, res, next) {
   try {
@@ -114,31 +133,90 @@ export async function createArtisan(req, res, next) {
       });
     }
 
-    if (validation.data.user) {
-      const linkedUser = await User.findById(validation.data.user);
-      if (!linkedUser || linkedUser.role !== 'Artisan') {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!validation.data.user && (email || password)) {
+      if (!/^\S+@\S+\.\S+$/.test(email)) {
         return res.status(400).json({
           success: false,
-          message: 'Linked user must exist and hold the Artisan role.',
+          message: 'A valid login email address is required for the artisan account.',
           data: null,
         });
       }
-      const duplicateProfile = await Artisan.findOne({ user: validation.data.user });
-      if (duplicateProfile) {
-        return res.status(409).json({
+      if (password.length < 6) {
+        return res.status(400).json({
           success: false,
-          message: 'An Artisan profile is already linked to this user account.',
+          message: 'Login password must be at least 6 characters long.',
           data: null,
         });
       }
     }
 
-    const artisan = await Artisan.create(validation.data);
+    const created = await runWithTransaction(async (session) => {
+      let linkedUserId = validation.data.user || null;
+      let createdUser = null;
+
+      if (linkedUserId) {
+        const linkedUser = await User.findById(linkedUserId).session(session);
+        if (!linkedUser || linkedUser.role !== 'Artisan') {
+          const err = new Error('Linked user must exist and hold the Artisan role.');
+          err.statusCode = 400;
+          throw err;
+        }
+        const duplicateProfile = await Artisan.findOne({ user: linkedUserId }).session(session);
+        if (duplicateProfile) {
+          const err = new Error('An Artisan profile is already linked to this user account.');
+          err.statusCode = 409;
+          throw err;
+        }
+      } else if (email && password) {
+        const existingUser = await User.findOne({ email }).session(session);
+        if (existingUser) {
+          const err = new Error('An account with this email address already exists.');
+          err.statusCode = 409;
+          throw err;
+        }
+
+        const [newUser] = await User.create(
+          [
+            {
+              name: validation.data.name,
+              email,
+              password,
+              phone: validation.data.phone,
+              address: validation.data.address || validation.data.location || '',
+              role: 'Artisan',
+              isActive: true,
+              approvalStatus: 'Approved',
+              approvedBy: req.user._id,
+              approvedAt: new Date(),
+            },
+          ],
+          session ? { session } : {}
+        );
+        createdUser = newUser;
+        linkedUserId = newUser._id;
+      }
+
+      const generatedCode = await generateNextArtisanCode(session);
+
+      const [artisan] = await Artisan.create(
+        [{ ...validation.data, artisanCode: generatedCode, user: linkedUserId }],
+        session ? { session } : {}
+      );
+
+      if (createdUser) {
+        await artisan.populate('user', 'email role');
+      }
+
+      return artisan;
+    });
 
     return res.status(201).json({
       success: true,
       message: 'Artisan registered successfully',
-      data: { artisan },
+      data: { artisan: created },
     });
   } catch (error) {
     next(error);
@@ -186,7 +264,8 @@ export async function updateArtisan(req, res, next) {
       }
     }
 
-    const artisan = await Artisan.findByIdAndUpdate(req.params.id, validation.data, {
+    const { artisanCode: _ignoredCode, ...updateFields } = validation.data;
+    const artisan = await Artisan.findByIdAndUpdate(req.params.id, updateFields, {
       new: true,
       runValidators: true,
     });
