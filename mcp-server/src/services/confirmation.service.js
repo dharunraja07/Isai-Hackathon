@@ -14,6 +14,12 @@ export function createConfirmationService(config) {
   const actions = new Map();
   const ttlMs = config.security.confirmationTtlMs;
   const storeFile = config.security.confirmationStoreFile || null;
+  let approvalBase = '';
+  try {
+    approvalBase = new URL(config.mcpServerUrl).origin;
+  } catch {
+    approvalBase = '';
+  }
 
   function loadFromDisk() {
     if (!storeFile) return;
@@ -121,7 +127,7 @@ export function createConfirmationService(config) {
 
     actions.set(actionId, record);
     persistToDisk();
-    return toPublicSummary(record);
+    return toPublicSummary(record, approvalBase);
   }
 
   function getActionRecordOrThrow(actionId) {
@@ -153,14 +159,14 @@ export function createConfirmationService(config) {
     }
 
     if (record.status === 'approved') {
-      return toPublicSummary(record);
+      return toPublicSummary(record, approvalBase);
     }
 
     record.status = 'approved';
     record.approvedBy = approverIdentity.userId || approverIdentity.email || approverIdentity.sub;
     record.approvedAt = new Date().toISOString();
     persistToDisk();
-    return toPublicSummary(record);
+    return toPublicSummary(record, approvalBase);
   }
 
   function rejectAction(actionId, approverIdentity, reason = 'Rejected by operator') {
@@ -176,7 +182,7 @@ export function createConfirmationService(config) {
     record.rejectedAt = new Date().toISOString();
     record.rejectionReason = reason;
     persistToDisk();
-    return toPublicSummary(record);
+    return toPublicSummary(record, approvalBase);
   }
 
   function beginExecution(actionId, expectedActionType, identity) {
@@ -250,14 +256,14 @@ export function createConfirmationService(config) {
     if (identity.role !== 'Admin' && record.createdBy !== actorId) {
       throw new AuthorizationError('Access denied for this action record.');
     }
-    return toPublicSummary(record);
+    return toPublicSummary(record, approvalBase);
   }
 
   function listActions(identity) {
     const actorId = identity.userId || identity.sub;
     return Array.from(actions.values())
       .filter((r) => identity.role === 'Admin' || r.createdBy === actorId)
-      .map(toPublicSummary);
+      .map((r) => toPublicSummary(r, approvalBase));
   }
 
   return {
@@ -272,8 +278,9 @@ export function createConfirmationService(config) {
   };
 }
 
-function toPublicSummary(record) {
+function toPublicSummary(record, approvalBase = '') {
   return {
+    ...(approvalBase ? { approvalUrl: `${approvalBase}/approve/${record.actionId}` } : {}),
     actionId: record.actionId,
     idempotencyKey: record.idempotencyKey,
     actionType: record.actionType,

@@ -115,3 +115,29 @@ Every tool enforces authenticated identity, role membership, OAuth scopes, Zod s
 | `artisan_productivity_report` | `artisans:read` | — |
 | `pending_order_analysis` | `orders:read` | — |
 | `procurement_recommendation` | `procurement:read` | — |
+
+
+---
+
+## Complete-coverage additions (v1.1)
+
+Every backend REST operation now has an MCP tool (enforced by `tests/coverage.test.js`). Write operations use the generic
+`prepare_<name>` → human approval → `execute_<name>` pair.
+
+| Area | Read tools | Write operations (prepare/execute) | Roles |
+|---|---|---|---|
+| Profile | `get_my_profile` | `update_my_profile` (direct, self only) | All |
+| Dashboards | `get_dashboard_overview` (artisans see only their own) / `get_sales_analytics`, `get_production_analytics` | – | All / Admin+Manager |
+| AI | `get_inventory_forecast`, `get_demand_forecast`, `get_artisan_recommendations`, `ask_erp_assistant` | – | Admin+Manager (assistant: all) |
+| Users | `get_users` | `approve_user`, `reject_user` | **Admin** |
+| Customers | `get_customers`, `get_customer_details` | `create_customer`, `update_customer`, `delete_customer` | Admin+Manager |
+| Products | `get_products`, `get_product_details` | `create_product`, `update_product`, `delete_product` | Admin+Manager |
+| Raw materials | – | `create_material`, `update_material` | Admin+Manager |
+| Suppliers / POs | – | `create_supplier`, `update_supplier`, `receive_purchase_order` | Admin+Manager |
+| Artisans | – | `create_artisan`, `update_artisan`, `mark_attendance` | Admin+Manager |
+| Production | – | `create_production`, `assignment_progress_update`; `update_my_assignment_progress` (Artisan, direct, own assignments only) | Admin+Manager / Artisan |
+| Payments | `calculate_wages` | `create_payment`, `payment_status_update` | **Admin** (writes) |
+| Quality | – | `create_quality_check`, `rework_status_update` | Admin+Manager |
+
+Resources added: `artisanerp://me/profile`, `artisanerp://users/pending` (Admin). Prompts added: `my_work_summary` (Artisan), `pending_user_review` (Admin).
+Role → OAuth scope mapping lives in `src/auth/role-scopes.js`; per-tool policy in `src/auth/permissions.js`.

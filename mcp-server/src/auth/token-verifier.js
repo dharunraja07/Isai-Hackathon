@@ -1,6 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { OAuthError, OAuthErrorCode } from '@modelcontextprotocol/server';
 import { VALID_ROLES } from './identity-constants.js';
+import { deriveKey } from '../oauth/crypto.js';
 
 const ALLOWED_OAUTH_ALGS = ['RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512', 'PS256', 'EdDSA'];
 
@@ -51,12 +52,21 @@ export function createOAuthTokenVerifier(config, { tokenService, jwkSet } = {}) 
 
       let verified;
       try {
-        verified = await jwtVerify(token, getJwks(), {
-          algorithms: ALLOWED_OAUTH_ALGS,
-          issuer: config.oauth.issuerUrl,
-          audience: config.oauth.audience,
-          clockTolerance: 5,
-        });
+        // Built-in mode: tokens are HS256, signed by this server with a purpose-bound key.
+        // External mode: asymmetric algorithms only (HS256/none are rejected: alg-confusion guard).
+        verified = config.oauth.builtin
+          ? await jwtVerify(token, deriveKey(config.oauth.signingSecret, 'access'), {
+              algorithms: ['HS256'],
+              issuer: config.oauth.issuerUrl,
+              audience: config.oauth.audience,
+              clockTolerance: 5,
+            })
+          : await jwtVerify(token, getJwks(), {
+              algorithms: ALLOWED_OAUTH_ALGS,
+              issuer: config.oauth.issuerUrl,
+              audience: config.oauth.audience,
+              clockTolerance: 5,
+            });
       } catch (err) {
         const reason =
           err?.code === 'ERR_JWT_EXPIRED'

@@ -3,23 +3,9 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-const DEFAULT_SCOPES = [
-  'mcp',
-  'erp:read',
-  'orders:read',
-  'orders:write',
-  'inventory:read',
-  'inventory:write',
-  'production:read',
-  'production:write',
-  'artisans:read',
-  'procurement:read',
-  'procurement:write',
-  'attendance:read',
-  'payments:read',
-  'quality:read',
-  'analytics:read',
-];
+import { ALL_SCOPES } from '../auth/role-scopes.js';
+
+const DEFAULT_SCOPES = ALL_SCOPES;
 
 function parseCsv(value, fallback = []) {
   if (!value || typeof value !== 'string') return fallback;
@@ -51,16 +37,26 @@ export function loadConfig(overrides = {}) {
     'http://localhost:5000/api'
   ).replace(/\/+$/, '');
 
+  const oauthMode = String(overrides.oauthMode || process.env.OAUTH_MODE || 'external').toLowerCase();
+  const builtin = oauthMode === 'builtin';
+  let mcpOrigin = '';
+  try {
+    mcpOrigin = new URL(mcpServerUrl).origin;
+  } catch {
+    mcpOrigin = '';
+  }
+
   const oauthIssuerUrl = (
-    overrides.oauthIssuerUrl ||
-    process.env.OAUTH_ISSUER_URL ||
-    'https://auth.artisanerp.local'
+    builtin
+      ? mcpOrigin
+      : overrides.oauthIssuerUrl || process.env.OAUTH_ISSUER_URL || 'https://auth.artisanerp.local'
   ).replace(/\/+$/, '');
 
-  const oauthJwksUri =
-    overrides.oauthJwksUri ||
-    process.env.OAUTH_JWKS_URI ||
-    `${oauthIssuerUrl}/.well-known/jwks.json`;
+  const oauthJwksUri = builtin
+    ? ''
+    : overrides.oauthJwksUri ||
+      process.env.OAUTH_JWKS_URI ||
+      `${oauthIssuerUrl}/.well-known/jwks.json`;
 
   const oauthAudience =
     overrides.oauthAudience ||
@@ -113,20 +109,38 @@ export function loadConfig(overrides = {}) {
       '',
     assertionTtlSeconds: parseIntOr(overrides.assertionTtlSeconds ?? process.env.MCP_ASSERTION_TTL_SECONDS, 60),
     oauth: {
+      mode: oauthMode,
+      builtin,
+      signingSecret: overrides.oauthSigningSecret ?? process.env.MCP_OAUTH_SIGNING_SECRET ?? '',
+      accessTokenTtlSeconds: parseIntOr(
+        overrides.accessTokenTtlSeconds ?? process.env.OAUTH_ACCESS_TOKEN_TTL_SECONDS,
+        3600
+      ),
+      refreshTokenTtlSeconds: parseIntOr(
+        overrides.refreshTokenTtlSeconds ?? process.env.OAUTH_REFRESH_TOKEN_TTL_SECONDS,
+        30 * 24 * 3600
+      ),
+      allowedRedirectSchemes: parseCsv(
+        overrides.allowedRedirectSchemes ?? process.env.OAUTH_ALLOWED_REDIRECT_SCHEMES,
+        []
+      ),
       issuerUrl: oauthIssuerUrl,
       jwksUri: oauthJwksUri,
-      authorizationEndpoint:
-        overrides.oauthAuthorizationEndpoint ||
-        process.env.OAUTH_AUTHORIZATION_ENDPOINT ||
-        `${oauthIssuerUrl}/authorize`,
-      tokenEndpoint:
-        overrides.oauthTokenEndpoint ||
-        process.env.OAUTH_TOKEN_ENDPOINT ||
-        `${oauthIssuerUrl}/oauth/token`,
-      registrationEndpoint:
-        overrides.oauthRegistrationEndpoint ||
-        process.env.OAUTH_REGISTRATION_ENDPOINT ||
-        undefined,
+      authorizationEndpoint: builtin
+        ? `${oauthIssuerUrl}/oauth/authorize`
+        : overrides.oauthAuthorizationEndpoint ||
+          process.env.OAUTH_AUTHORIZATION_ENDPOINT ||
+          `${oauthIssuerUrl}/authorize`,
+      tokenEndpoint: builtin
+        ? `${oauthIssuerUrl}/oauth/token`
+        : overrides.oauthTokenEndpoint ||
+          process.env.OAUTH_TOKEN_ENDPOINT ||
+          `${oauthIssuerUrl}/oauth/token`,
+      registrationEndpoint: builtin
+        ? `${oauthIssuerUrl}/oauth/register`
+        : overrides.oauthRegistrationEndpoint ||
+          process.env.OAUTH_REGISTRATION_ENDPOINT ||
+          undefined,
       audience: oauthAudience,
       scopesSupported,
       allowInsecureIssuer,
@@ -150,6 +164,8 @@ export function loadConfig(overrides = {}) {
     security: {
       allowedOrigins,
       allowedHosts,
+      hideUnauthorizedTools:
+        overrides.hideUnauthorizedTools ?? process.env.MCP_HIDE_UNAUTHORIZED_TOOLS === 'true',
       confirmationTtlMs: parseIntOr(overrides.confirmationTtlMs ?? process.env.CONFIRMATION_TTL_MS, 10 * 60 * 1000),
       confirmationStoreFile:
         overrides.confirmationStoreFile !== undefined
@@ -185,17 +201,26 @@ export function validateProductionConfig(config) {
   if (!config.backendApiUrl.startsWith('https://')) {
     errors.push('BACKEND_API_URL must use https:// in production.');
   }
-  if (!config.oauth.issuerUrl.startsWith('https://')) {
-    errors.push('OAUTH_ISSUER_URL must use https:// in production.');
-  }
-  if (!config.oauth.jwksUri.startsWith('https://')) {
-    errors.push('OAUTH_JWKS_URI must use https:// in production.');
+  if (config.oauth.builtin) {
+    if (!config.oauth.signingSecret || config.oauth.signingSecret.length < 32) {
+      errors.push('MCP_OAUTH_SIGNING_SECRET must be at least 32 characters when OAUTH_MODE=builtin.');
+    }
+    if (config.oauth.signingSecret && config.oauth.signingSecret === config.internalAssertionSecret) {
+      errors.push('MCP_OAUTH_SIGNING_SECRET must differ from MCP_INTERNAL_ASSERTION_SECRET.');
+    }
+  } else {
+    if (!config.oauth.issuerUrl.startsWith('https://')) {
+      errors.push('OAUTH_ISSUER_URL must use https:// in production.');
+    }
+    if (!config.oauth.jwksUri.startsWith('https://')) {
+      errors.push('OAUTH_JWKS_URI must use https:// in production.');
+    }
+    if (config.oauth.issuerUrl.includes('your-tenant')) {
+      errors.push('OAUTH_ISSUER_URL is still using placeholder value (or set OAUTH_MODE=builtin).');
+    }
   }
   if (config.oauth.allowInsecureIssuer) {
     errors.push('OAUTH_ALLOW_INSECURE_ISSUER must be false in production.');
-  }
-  if (config.oauth.issuerUrl.includes('your-tenant')) {
-    errors.push('OAUTH_ISSUER_URL is still using placeholder value.');
   }
 
   if (errors.length > 0) {

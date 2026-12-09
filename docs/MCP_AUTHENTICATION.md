@@ -72,3 +72,23 @@ Security properties enforced by `src/services/confirmation.service.js`:
 - Artisans cannot approve writes (`403 Forbidden`).
 - Managers cannot approve writes across `clusterId` boundaries (`403 Forbidden`).
 - Expired, rejected, or already executed `actionId` values return `409 Conflict`.
+
+
+---
+
+## Built-in authorization server (`OAUTH_MODE=builtin`)
+
+The MCP server can act as its own OAuth 2.1 authorization server, authenticating users against the ArtisanERP backend login:
+
+- Discovery: `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource/mcp`
+- Dynamic client registration: `POST /oauth/register` (stateless; redirect URIs must be `https://` or `http://localhost`)
+- `GET/POST /oauth/authorize` — login page, **PKCE (S256) mandatory**, single-use 5-min codes
+- `POST /oauth/token` — `authorization_code` and rotating `refresh_token` (refresh re-validates the live ERP account and role)
+- Tokens are HS256, signed with purpose-bound keys derived from `MCP_OAUTH_SIGNING_SECRET` (a refresh/code/approval token can never be used as an access token)
+- Scopes granted = the user's role scopes (`src/auth/role-scopes.js`): Admin = all; Manager = all except `users:*` and `payments:write`; Artisan = read-own + `progress:write`
+- Login is rate limited (per IP, plus 8 failures/15 min per email); `/approve/:actionId` offers browser approval of prepared actions
+
+`OAUTH_MODE=external` (Auth0/Keycloak/...) is unchanged and still rejects symmetric/`none` algorithms.
+
+`MCP_HIDE_UNAUTHORIZED_TOOLS=true` hides tools a role cannot use from `tools/list`. It is off by default because the SDK
+rejects calls to hidden tools before the audit layer, so probing of hidden tools would not be audit-logged.

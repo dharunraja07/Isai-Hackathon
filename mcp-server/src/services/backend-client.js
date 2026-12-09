@@ -89,10 +89,54 @@ export function createBackendClient(config, tokenService) {
     return payload?.data ?? payload;
   }
 
+  async function loginRequest(email, password) {
+    let response;
+    try {
+      response = await fetch(`${config.backendApiUrl}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ email, password }),
+        signal: AbortSignal.timeout(config.backendTimeoutMs),
+      });
+    } catch {
+      throw new BackendApiError('Unable to reach the ArtisanERP backend service.', 502);
+    }
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+    if (!response.ok || !payload?.success) {
+      const err = new AuthenticationError(payload?.message || 'Invalid email or password.');
+      err.statusCode = response.status === 403 ? 403 : 401;
+      throw err;
+    }
+    return payload.data; // { token, user }
+  }
+
+  async function artisanProfileFor(erpToken) {
+    try {
+      const response = await fetch(`${config.backendApiUrl}/artisans/me`, {
+        headers: { Authorization: `Bearer ${erpToken}`, Accept: 'application/json' },
+        signal: AbortSignal.timeout(config.backendTimeoutMs),
+      });
+      if (!response.ok) return null;
+      const payload = await response.json();
+      return payload?.data?.artisan || null;
+    } catch {
+      return null;
+    }
+  }
+
   return {
+    artisanProfileFor,
     get: (path, query, identity) => request({ method: 'GET', path, query, identity }),
     post: (path, body, identity) => request({ method: 'POST', path, body, identity }),
     put: (path, body, identity) => request({ method: 'PUT', path, body, identity }),
     patch: (path, body, identity) => request({ method: 'PATCH', path, body, identity }),
+    delete: (path, identity) => request({ method: 'DELETE', path, identity }),
+    // Credential check used only by the built-in OAuth login (no assertion available yet)
+    login: (email, password) => loginRequest(email, password),
   };
 }

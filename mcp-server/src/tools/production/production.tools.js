@@ -26,7 +26,7 @@ export function registerProductionTools(server, services) {
       runAuthorizedTool({ name: 'get_production_status', ctx, services }, async (identity) => {
         const { page, limit } = normalizePagination(args);
         const data = await backendClient.get(
-          '/production',
+          '/productions',
           { page, limit, status: args.status, search: args.search },
           identity
         );
@@ -48,7 +48,7 @@ export function registerProductionTools(server, services) {
     (args, ctx) =>
       runAuthorizedTool({ name: 'get_production_details', ctx, services }, async (identity) => {
         const id = assertSafeObjectId(args.productionId, 'productionId');
-        const data = await backendClient.get(`/production/${id}`, undefined, identity);
+        const data = await backendClient.get(`/productions/${id}`, undefined, identity);
         return {
           summary: `Retrieved production plan ${data?.production?.planNumber || id}.`,
           data,
@@ -66,7 +66,7 @@ export function registerProductionTools(server, services) {
     },
     (_args, ctx) =>
       runAuthorizedTool({ name: 'get_production_summary', ctx, services }, async (identity) => {
-        const data = await backendClient.get('/production', { page: 1, limit: 50 }, identity);
+        const data = await backendClient.get('/productions', { page: 1, limit: 50 }, identity);
         const plans = data?.productions || [];
         const statusCounts = {};
         let totalPlanned = 0;
@@ -104,9 +104,9 @@ export function registerProductionTools(server, services) {
       runAuthorizedTool({ name: 'get_pending_production', ctx, services }, async (identity) => {
         const limit = args.limit || 20;
         const [planned, materialsPending, ready] = await Promise.all([
-          backendClient.get('/production', { page: 1, limit, status: 'Planned' }, identity),
-          backendClient.get('/production', { page: 1, limit, status: 'Materials Pending' }, identity),
-          backendClient.get('/production', { page: 1, limit, status: 'Ready' }, identity),
+          backendClient.get('/productions', { page: 1, limit, status: 'Planned' }, identity),
+          backendClient.get('/productions', { page: 1, limit, status: 'Materials Pending' }, identity),
+          backendClient.get('/productions', { page: 1, limit, status: 'Ready' }, identity),
         ]);
         const productions = [
           ...(planned?.productions || []),
@@ -130,7 +130,7 @@ export function registerProductionTools(server, services) {
     },
     (_args, ctx) =>
       runAuthorizedTool({ name: 'get_delayed_production', ctx, services }, async (identity) => {
-        const data = await backendClient.get('/production', { page: 1, limit: 50 }, identity);
+        const data = await backendClient.get('/productions', { page: 1, limit: 50 }, identity);
         const now = Date.now();
         const delayed = (data?.productions || []).filter((p) => {
           if (p.status === 'Completed' || p.status === 'Cancelled') return false;
@@ -159,7 +159,7 @@ export function registerProductionTools(server, services) {
         const productionId = assertSafeObjectId(args.productionId, 'productionId');
         const artisanId = assertSafeObjectId(args.artisanId, 'artisanId');
         const [prodResp, artResp] = await Promise.all([
-          backendClient.get(`/production/${productionId}`, undefined, identity),
+          backendClient.get(`/productions/${productionId}`, undefined, identity),
           backendClient.get(`/artisans/${artisanId}`, undefined, identity),
         ]);
 
@@ -212,7 +212,7 @@ export function registerProductionTools(server, services) {
         );
         try {
           const [prodResp, artResp] = await Promise.all([
-            backendClient.get(`/production/${action.payload.production}`, undefined, identity),
+            backendClient.get(`/productions/${action.payload.production}`, undefined, identity),
             backendClient.get(`/artisans/${action.payload.artisan}`, undefined, identity),
           ]);
           if (['Completed', 'Cancelled'].includes(prodResp?.production?.status)) {
@@ -251,7 +251,7 @@ export function registerProductionTools(server, services) {
         { name: 'prepare_production_status_update', ctx, services },
         async (identity) => {
           const productionId = assertSafeObjectId(args.productionId, 'productionId');
-          const prodResp = await backendClient.get(`/production/${productionId}`, undefined, identity);
+          const prodResp = await backendClient.get(`/productions/${productionId}`, undefined, identity);
           const current = prodResp?.production;
 
           const staged = confirmationService.prepareAction(
@@ -303,7 +303,7 @@ export function registerProductionTools(server, services) {
           );
           try {
             const current = await backendClient.get(
-              `/production/${action.payload.productionId}`,
+              `/productions/${action.payload.productionId}`,
               undefined,
               identity
             );
@@ -317,7 +317,7 @@ export function registerProductionTools(server, services) {
               );
             }
             const result = await backendClient.patch(
-              `/production/${action.payload.productionId}/status`,
+              `/productions/${action.payload.productionId}/status`,
               action.payload.body,
               identity
             );

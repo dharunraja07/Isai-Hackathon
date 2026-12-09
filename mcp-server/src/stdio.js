@@ -29,7 +29,7 @@ logger.info('Starting ArtisanERP MCP stdio transport', {
   hasUserId: Boolean(config.stdio.userId),
 });
 
-serveStdio(() => createMcpServerInstance(services), {
+serveStdio((ctx) => createMcpServerInstance(services, ctx), {
   onerror: (err) => {
     logger.error('MCP stdio server error', { error: err?.message });
   },

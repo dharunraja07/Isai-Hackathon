@@ -1,0 +1,36 @@
+# Optional Render Blueprint — adds ONLY the MCP server. Your existing backend/frontend
+# services are not touched. (You can instead create the service by hand: docs/MCP_RENDER_DEPLOYMENT.md)
+services:
+  - type: web
+    name: artisanerp-mcp
+    runtime: node
+    rootDir: mcp-server
+    plan: starter            # always-on; the free plan sleeps and makes AI connectors time out
+    numInstances: 1          # MUST stay 1 (in-memory rate limits, single-use OAuth codes, approvals)
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: OAUTH_MODE
+        value: builtin
+      - key: MCP_SERVER_URL          # public URL + /mcp. Must match the service's real onrender.com URL
+        value: https://artisanerp-mcp.onrender.com/mcp
+      - key: BACKEND_API_URL         # your EXISTING Render backend + /api
+        sync: false
+      - key: MCP_INTERNAL_ASSERTION_SECRET   # must be IDENTICAL to the same variable on the backend
+        sync: false
+      - key: MCP_OAUTH_SIGNING_SECRET        # new random secret, only the MCP server knows it
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        value: https://claude.ai,https://chatgpt.com
+      - key: OAUTH_ALLOW_INSECURE_ISSUER
+        value: "false"
+      - key: CONFIRMATION_STORE_FILE
+        value: ./data/confirmations.json
+      - key: AUDIT_LOG_FILE
+        value: ./logs/mcp-audit.jsonl
+      - key: LOG_LEVEL
+        value: info

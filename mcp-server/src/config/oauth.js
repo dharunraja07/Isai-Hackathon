@@ -3,7 +3,7 @@ export function buildOAuthMetadataOptions(config) {
     issuer: config.oauth.issuerUrl,
     authorization_endpoint: config.oauth.authorizationEndpoint,
     token_endpoint: config.oauth.tokenEndpoint,
-    jwks_uri: config.oauth.jwksUri,
+    ...(config.oauth.jwksUri ? { jwks_uri: config.oauth.jwksUri } : {}),
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code', 'refresh_token'],
     token_endpoint_auth_methods_supported: ['none', 'client_secret_post'],

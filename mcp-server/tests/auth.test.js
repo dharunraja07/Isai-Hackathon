@@ -94,10 +94,10 @@ test('Valid OAuth Bearer token connects via MCP client and lists tools, resource
     assert.ok(toolNames.has('get_business_overview'));
 
     const resourcesList = await conn.client.listResources();
-    assert.equal(resourcesList.resources.length, 5);
+    assert.equal(resourcesList.resources.length, 7);
 
     const promptsList = await conn.client.listPrompts();
-    assert.equal(promptsList.prompts.length, 7);
+    assert.equal(promptsList.prompts.length, 9);
   } finally {
     await conn.disconnect();
     await srv.stop();

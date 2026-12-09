@@ -111,7 +111,7 @@ export function registerAnalyticsTools(server, services) {
     (_args, ctx) =>
       runAuthorizedTool({ name: 'get_production_efficiency', ctx, services }, async (identity) => {
         const [prodResp, qualityResp, prodAnalytics] = await Promise.all([
-          backendClient.get('/production', { page: 1, limit: 50 }, identity),
+          backendClient.get('/productions', { page: 1, limit: 50 }, identity),
           backendClient.get('/quality', { page: 1, limit: 20 }, identity),
           backendClient.get('/dashboard/production', undefined, identity),
         ]);
@@ -155,7 +155,7 @@ export function registerAnalyticsTools(server, services) {
     (_args, ctx) =>
       runAuthorizedTool({ name: 'get_business_alerts', ctx, services }, async (identity) => {
         const [prodResp, lowStock, quality, pendingPayments] = await Promise.all([
-          backendClient.get('/production', { page: 1, limit: 50 }, identity),
+          backendClient.get('/productions', { page: 1, limit: 50 }, identity),
           backendClient.get('/materials/low-stock', undefined, identity),
           backendClient.get('/quality', { page: 1, limit: 20 }, identity),
           backendClient.get('/payments', { page: 1, limit: 10, paymentStatus: 'Pending' }, identity),

@@ -22,6 +22,8 @@ import { createTokenService } from './services/token.service.js';
 import { AuthorizationError } from './utils/errors.js';
 import { logger } from './utils/logger.js';
 import { createMcpServerInstance } from './server.js';
+import { createApprovalUi } from './oauth/approval-ui.js';
+import { createBuiltinOAuth } from './oauth/builtin.js';
 
 export function createMcpApp(config, options = {}) {
   const { jwkSet, backendClientOverride, allowStdioFallback = false } = options;
@@ -49,6 +51,11 @@ export function createMcpApp(config, options = {}) {
   });
 
   app.set('trust proxy', 1);
+
+  // Liveness/readiness probes sit OUTSIDE the DNS-rebinding host check: platform health
+  // checkers (Render, etc.) may use an internal Host header. They expose no data.
+  const outer = express();
+  outer.set('trust proxy', 1);
   app.use(
     helmet({
       contentSecurityPolicy: false,
@@ -73,7 +80,7 @@ export function createMcpApp(config, options = {}) {
   app.use(requestContextMiddleware);
 
   // Public health & OAuth metadata discovery endpoints
-  app.get('/health', (_req, res) => {
+  outer.get('/health', (_req, res) => {
     res.status(200).json({
       success: true,
       service: SERVER_INFO.name,
@@ -83,7 +90,7 @@ export function createMcpApp(config, options = {}) {
     });
   });
 
-  app.get('/ready', async (_req, res) => {
+  outer.get('/ready', async (_req, res) => {
     try {
       const response = await fetch(`${config.backendApiUrl}/health`, {
         signal: AbortSignal.timeout(4000),
@@ -104,6 +111,17 @@ export function createMcpApp(config, options = {}) {
       });
     }
   });
+
+  // Built-in OAuth 2.1 server (users sign in with their ArtisanERP credentials) and
+  // the browser approval page share one signing secret.
+  if (config.oauth.builtin && (config.oauth.signingSecret || '').length < 16) {
+    throw new Error('OAUTH_MODE=builtin requires MCP_OAUTH_SIGNING_SECRET (>= 32 chars recommended).');
+  }
+  if (config.oauth.signingSecret) {
+    const builtinOAuth = createBuiltinOAuth(config, services);
+    if (config.oauth.builtin) app.use(builtinOAuth.router);
+    app.use(createApprovalUi(config, services, builtinOAuth.authenticateWithErp));
+  }
 
   const metadataOptions = buildOAuthMetadataOptions(config);
   app.use(mcpAuthMetadataRouter(metadataOptions));
@@ -190,7 +208,7 @@ export function createMcpApp(config, options = {}) {
   });
 
   // Streamable HTTP MCP endpoint
-  const mcpHandler = createMcpHandler(() => createMcpServerInstance(services), {
+  const mcpHandler = createMcpHandler((ctx) => createMcpServerInstance(services, ctx), {
     onerror: (err) => {
       logger.error('MCP transport error', { error: err?.message });
     },
@@ -214,8 +232,10 @@ export function createMcpApp(config, options = {}) {
 
   app.use(errorHandler);
 
+  outer.use(app);
+
   return {
-    app,
+    app: outer,
     services,
     mcpHandler,
     close: async () => {

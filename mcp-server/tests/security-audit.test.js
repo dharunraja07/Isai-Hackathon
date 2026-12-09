@@ -94,7 +94,7 @@ test('Security Audit: OAuth rejects HS256/none alg confusion, future nbf, and su
 
       const conn = await connectTestMcpClient(srv.mcpUrl, token);
       const list = await conn.client.listTools();
-      assert.equal(list.tools.length, 62);
+      assert.equal(list.tools.length, 122);
       await conn.disconnect();
     }
   } finally {
@@ -110,7 +110,7 @@ test('Security Audit: Streamable HTTP GET/DELETE, concurrent clients, all 5 reso
       if (p === '/dashboard/production') return { productionProgress: [], artisanProductivity: [], qualitySummary: {} };
       if (p === '/materials') return { summary: { totalMaterials: 1 }, categories: ['Fiber'] };
       if (p === '/materials/low-stock') return { materials: [], count: 0 };
-      if (p === '/production') return { productions: [], pagination: { total: 0 } };
+      if (p === '/productions') return { productions: [], pagination: { total: 0 } };
       if (p === '/artisans') return { artisans: [], pagination: { total: 0 } };
       if (p === '/assignments') return { assignments: [], pagination: { total: 0 } };
       if (p === '/orders') return { orders: [], pagination: { total: 0 } };

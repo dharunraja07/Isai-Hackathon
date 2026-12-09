@@ -8,7 +8,7 @@ function createProductionMockBackend() {
 
   return {
     async get(path) {
-      if (path === '/production') {
+      if (path === '/productions') {
         return {
           productions: [
             { _id: '670000000000000000000401', planNumber: 'PRD-2026-001', status: 'In Progress', plannedQuantity: 100, completedQuantity: 40, expectedEndDate: pastDate },

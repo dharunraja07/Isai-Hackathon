@@ -14,7 +14,7 @@ export function registerProductionResources(server, services) {
     },
     (uri, ctx) =>
       runAuthorizedResource({ resourceKey: 'production_status', uri, ctx, services }, async (identity) => {
-        const data = await backendClient.get('/production', { page: 1, limit: 30 }, identity);
+        const data = await backendClient.get('/productions', { page: 1, limit: 30 }, identity);
         const plans = data?.productions || [];
         const now = Date.now();
         const delayed = plans.filter(
