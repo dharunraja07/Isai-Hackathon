@@ -1,3 +1,4 @@
+﻿
 import {
   AlertCircle,
   AlertTriangle,
@@ -98,6 +99,10 @@ export default function Procurement() {
   const [supDetailOpen, setSupDetailOpen] = useState(false);
   const [supDetailLoading, setSupDetailLoading] = useState(false);
   const [supDetails, setSupDetails] = useState(null);
+
+  // Added for supplier deletion
+  const [deleteSupplierTarget, setDeleteSupplierTarget] = useState(null);
+  const [supplierDeleting, setSupplierDeleting] = useState(false);
 
   useEffect(() => {
     let ignore = false;
@@ -302,6 +307,32 @@ export default function Procurement() {
       setSupFormError(err.response?.data?.message || 'Failed to save supplier.');
     } finally {
       setSupSaving(false);
+    }
+  }
+
+  // Added supplier delete handler
+  async function handleDeleteSupplier() {
+    if (!deleteSupplierTarget) return;
+
+    setSupplierDeleting(true);
+
+    try {
+      await api.delete(`/suppliers/${deleteSupplierTarget._id}`);
+
+      setFeedback({
+        type: 'success',
+        text: 'Supplier deleted successfully.',
+      });
+
+      setDeleteSupplierTarget(null);
+      triggerReload();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to delete supplier.',
+      });
+    } finally {
+      setSupplierDeleting(false);
     }
   }
 
@@ -694,6 +725,17 @@ export default function Procurement() {
                             >
                               <Pencil className="w-4 h-4" />
                             </button>
+
+                            {/* Added Delete Supplier button */}
+                            <button
+                              type="button"
+                              onClick={() => setDeleteSupplierTarget(sup)}
+                              className="p-2 rounded-lg text-[#DC2626] hover:bg-[#DC2626]/10 cursor-pointer"
+                              aria-label="Delete Supplier"
+                              title="Delete Supplier"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </div>
                         </div>
                         {sup.address && (
@@ -750,6 +792,16 @@ export default function Procurement() {
                                   title="Edit Supplier"
                                 >
                                   <Pencil className="w-4 h-4" />
+                                </button>
+
+                                {/* Added Delete Supplier button */}
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteSupplierTarget(sup)}
+                                  className="p-1.5 rounded-lg text-[#DC2626] hover:bg-[#DC2626]/10 cursor-pointer"
+                                  title="Delete Supplier"
+                                >
+                                  <Trash2 className="w-4 h-4" />
                                 </button>
                               </div>
                             </td>
@@ -1103,6 +1155,43 @@ export default function Procurement() {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Added Delete Supplier Confirmation Modal */}
+      <Modal
+        isOpen={Boolean(deleteSupplierTarget)}
+        onClose={() => setDeleteSupplierTarget(null)}
+        title="Delete Supplier"
+        size="sm"
+      >
+        <p className="text-sm text-[#78716C]">
+          Are you sure you want to permanently delete{' '}
+          <span className="font-semibold text-[#292524]">
+            {deleteSupplierTarget?.name}
+          </span>
+          ?
+        </p>
+
+        <p className="mt-2 text-xs text-[#DC2626]">
+          Suppliers linked to purchase orders cannot be deleted.
+        </p>
+
+        <div className="mt-5 flex justify-end gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => setDeleteSupplierTarget(null)}
+          >
+            Cancel
+          </Button>
+
+          <Button
+            variant="danger"
+            loading={supplierDeleting}
+            onClick={handleDeleteSupplier}
+          >
+            Delete Permanently
+          </Button>
+        </div>
       </Modal>
     </MainLayout>
   );

@@ -133,3 +133,46 @@ export async function updateSupplier(req, res, next) {
     next(error);
   }
 }
+export async function deleteSupplier(req, res, next) {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid supplier ID.',
+        data: null,
+      });
+    }
+
+    const supplier = await Supplier.findById(req.params.id);
+
+    if (!supplier) {
+      return res.status(404).json({
+        success: false,
+        message: 'Supplier not found.',
+        data: null,
+      });
+    }
+
+    const linkedPurchaseOrder = await PurchaseOrder.exists({
+      supplier: supplier._id,
+    });
+
+    if (linkedPurchaseOrder) {
+      return res.status(409).json({
+        success: false,
+        message: 'Cannot delete this supplier because purchase orders are linked to it.',
+        data: null,
+      });
+    }
+
+    await Supplier.findByIdAndDelete(req.params.id);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Supplier deleted successfully.',
+      data: null,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
