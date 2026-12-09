@@ -3,11 +3,14 @@ import {
   createArtisan,
   getArtisanById,
   getArtisans,
+  getMyArtisanProfile,
   updateArtisan,
 } from '../controllers/artisanController.js';
 import { authorizeRoles, protect } from '../middleware/authMiddleware.js';
 
 const router = Router();
+
+router.get('/me', protect, authorizeRoles('Artisan', 'Admin', 'Manager'), getMyArtisanProfile);
 
 router.use(protect, authorizeRoles('Admin', 'Manager'));
 

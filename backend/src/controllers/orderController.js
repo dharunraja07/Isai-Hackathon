@@ -83,6 +83,25 @@ export async function getOrders(req, res, next) {
       filter.customer = req.query.customer;
     }
 
+    if (req.query.startDate || req.query.endDate) {
+      filter.orderDate = {};
+      if (req.query.startDate) {
+        const start = new Date(req.query.startDate);
+        if (!Number.isNaN(start.getTime())) {
+          filter.orderDate.$gte = start;
+        }
+      }
+      if (req.query.endDate) {
+        const end = new Date(req.query.endDate);
+        if (!Number.isNaN(end.getTime())) {
+          filter.orderDate.$lte = end;
+        }
+      }
+      if (Object.keys(filter.orderDate).length === 0) {
+        delete filter.orderDate;
+      }
+    }
+
     if (req.query.search && req.query.search.trim()) {
       const regex = new RegExp(escapeRegex(req.query.search.trim()), 'i');
       const matchingCustomers = await Customer.find({
@@ -130,6 +149,27 @@ export async function createOrder(req, res, next) {
     const { customer, items, orderDate, expectedDeliveryDate, notes, paymentStatus, priority } =
       validation.data;
 
+    const rawClientRequestId =
+      typeof req.body?.clientRequestId === 'string' && req.body.clientRequestId.trim()
+        ? req.body.clientRequestId.trim()
+        : undefined;
+
+    if (rawClientRequestId) {
+      const existingOrder = await Order.findOne({
+        createdBy: req.user._id,
+        clientRequestId: rawClientRequestId,
+      })
+        .populate('customer', 'name phone email customerType address')
+        .populate('items.product', 'name sku image category');
+      if (existingOrder) {
+        return res.status(200).json({
+          success: true,
+          message: 'Order already created for this clientRequestId',
+          data: { order: existingOrder, deduplicated: true },
+        });
+      }
+    }
+
     const customerDoc = await Customer.findById(customer);
     if (!customerDoc) {
       return res.status(404).json({
@@ -153,6 +193,7 @@ export async function createOrder(req, res, next) {
       priority,
       status: 'Pending',
       createdBy: req.user._id,
+      ...(rawClientRequestId ? { clientRequestId: rawClientRequestId } : {}),
     });
 
     await order.populate([

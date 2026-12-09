@@ -1,0 +1,32 @@
+{
+  "name": "artisan-erp-mcp-server",
+  "version": "1.0.0",
+  "description": "Model Context Protocol (MCP) integration server for ArtisanERP (Kottravai)",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "start:stdio": "node src/stdio.js",
+    "stdio": "node src/stdio.js",
+    "test": "node --test tests/*.test.js",
+    "audit:deps": "npm audit --omit=dev"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/express": "^2.0.2",
+    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.1.0",
+    "jose": "^6.0.10",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0"
+  }
+}
