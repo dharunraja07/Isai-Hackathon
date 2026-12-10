@@ -158,7 +158,7 @@ export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-lg p-3 z-30">
+                <div className="fixed left-3 right-3 top-16 mt-2 sm:left-auto sm:top-auto sm:absolute sm:right-0 sm:w-72 bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-lg p-3 z-30">
                   <div className="flex items-center justify-between pb-2 border-b border-[#E3D8C8]">
                     <span className="text-xs font-semibold text-[#292524]">
                       Inventory Alerts ({lowStockAlerts.length})
