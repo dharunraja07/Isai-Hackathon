@@ -20,7 +20,7 @@ import MainLayout from '../../components/layout/MainLayout';
 import { useSocket } from '../../context/SocketContext';
 import api from '../../services/api';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import { DEFAULT_PRODUCT_IMAGE, getProductImage, handleImageError } from '../../utils/productImages';
+import { DEFAULT_INVENTORY_IMAGE, getProductImage, handleImageError } from '../../utils/productImages';
 
 const EMPTY_MATERIAL = {
   name: '',
@@ -468,9 +468,15 @@ export default function Inventory() {
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex items-center gap-3 min-w-0">
                               <img
-                                src={mat.image || DEFAULT_PRODUCT_IMAGE}
+                                src={
+                                  !mat.image ||
+                                  (mat.sku === 'RM-006' &&
+                                    mat.image === '/assets/brand/gift-hampers.webp')
+                                    ? DEFAULT_INVENTORY_IMAGE
+                                    : mat.image
+                                }
                                 alt={mat.name}
-                                onError={handleImageError()}
+                                onError={handleImageError(DEFAULT_INVENTORY_IMAGE)}
                                 className="w-10 h-10 rounded-xl object-cover border border-[#E3D8C8] shrink-0"
                               />
                               <div className="min-w-0">
@@ -555,9 +561,15 @@ export default function Inventory() {
                               <td className="px-4 py-3">
                                 <div className="flex items-center gap-3">
                                   <img
-                                    src={mat.image || DEFAULT_PRODUCT_IMAGE}
+                                    src={
+                                      !mat.image ||
+                                      (mat.sku === 'RM-006' &&
+                                        mat.image === '/assets/brand/gift-hampers.webp')
+                                        ? DEFAULT_INVENTORY_IMAGE
+                                        : mat.image
+                                    }
                                     alt={mat.name}
-                                    onError={handleImageError()}
+                                    onError={handleImageError(DEFAULT_INVENTORY_IMAGE)}
                                     className="w-10 h-10 rounded-xl object-cover border border-[#E3D8C8] shrink-0"
                                   />
                                   <div>
@@ -689,9 +701,9 @@ export default function Inventory() {
                           <div className="flex items-start justify-between gap-2.5">
                             <div className="flex items-center gap-3 min-w-0">
                               <img
-                                src={getProductImage(prod)}
+                                src={getProductImage(prod, DEFAULT_INVENTORY_IMAGE)}
                                 alt={prod.name}
-                                onError={handleImageError()}
+                                onError={handleImageError(DEFAULT_INVENTORY_IMAGE)}
                                 className="w-12 h-12 rounded-xl object-cover border border-[#E3D8C8] shrink-0"
                               />
                               <div className="min-w-0">
@@ -760,9 +772,9 @@ export default function Inventory() {
                               <td className="px-4 py-3">
                                 <div className="flex items-center gap-3">
                                   <img
-                                    src={getProductImage(prod)}
+                                    src={getProductImage(prod, DEFAULT_INVENTORY_IMAGE)}
                                     alt={prod.name}
-                                    onError={handleImageError()}
+                                    onError={handleImageError(DEFAULT_INVENTORY_IMAGE)}
                                     className="w-10 h-10 rounded-xl object-cover border border-[#E3D8C8] shrink-0"
                                   />
                                   <span className="font-semibold text-[#292524]">{prod.name}</span>

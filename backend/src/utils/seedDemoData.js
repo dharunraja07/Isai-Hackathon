@@ -372,7 +372,6 @@ async function seedKottravaiDemo() {
         minimumStock: 100,
         unitCost: 45,
         supplier: supWax._id,
-        image: '/assets/brand/gift-hampers.webp',
       },
       {
         sku: 'RM-007',

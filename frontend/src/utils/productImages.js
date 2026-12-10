@@ -5,6 +5,7 @@ export const KOTTRAVAI_COCONUT_FALLBACK = '/assets/brand/coconut-craft.webp';
 export const KOTTRAVAI_HAMPERS_BANNER = '/assets/brand/gift-hampers.webp';
 export const KOTTRAVAI_ARTISAN_FALLBACK = '/assets/artisans/regina.webp';
 export const DEFAULT_PRODUCT_IMAGE = '/assets/brand/default-image.png';
+export const DEFAULT_INVENTORY_IMAGE = '/assets/brand/default-inventory.jpg';
 
 const SKU_IMAGE_MAP = {
   'KTV-001': '/assets/products/ktv-001.webp',
