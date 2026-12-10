@@ -158,7 +158,13 @@ export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
               </button>
 
               {notifOpen && (
-                <div className="fixed left-3 right-3 top-16 mt-2 sm:left-auto sm:top-auto sm:absolute sm:right-0 sm:w-72 bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-lg p-3 z-30">
+                <>
+                  <div
+                    className="fixed inset-0 top-16 bg-[#292524]/20 backdrop-blur-sm z-20 sm:hidden"
+                    onClick={() => setNotifOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <div className="fixed left-3 right-3 top-16 mt-2 sm:left-auto sm:top-auto sm:absolute sm:right-0 sm:w-72 bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl shadow-lg p-3 z-30">
                   <div className="flex items-center justify-between pb-2 border-b border-[#E3D8C8]">
                     <span className="text-xs font-semibold text-[#292524]">
                       Inventory Alerts ({lowStockAlerts.length})
@@ -194,6 +200,7 @@ export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
                     )}
                   </div>
                 </div>
+                </>
               )}
             </div>
           )}
