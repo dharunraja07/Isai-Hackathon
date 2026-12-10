@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AuthContext } from '../hooks/useAuth';
-import api, { TOKEN_STORAGE_KEY, clearStoredToken, getStoredToken } from '../services/api';
+import api, {
+  TOKEN_STORAGE_KEY,
+  clearStoredToken,
+  getStoredToken,
+  getStoredUser,
+  setStoredUser,
+} from '../services/api';
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
   const [token, setToken] = useState(() => getStoredToken());
-  const [loading, setLoading] = useState(() => Boolean(getStoredToken()));
+  const [user, setUser] = useState(() => (getStoredToken() ? getStoredUser() : null));
+  const [loading, setLoading] = useState(() => Boolean(getStoredToken() && !getStoredUser()));
 
   const logout = useCallback(() => {
     clearStoredToken();
@@ -22,11 +28,14 @@ export function AuthProvider({ children }) {
       return null;
     }
 
-    setLoading(true);
+    if (!getStoredUser()) {
+      setLoading(true);
+    }
     try {
       const response = await api.get('/auth/me');
       const fetchedUser = response.data?.data?.user || null;
       setUser(fetchedUser);
+      setStoredUser(fetchedUser);
       setToken(storedToken);
       return fetchedUser;
     } catch {
@@ -48,7 +57,9 @@ export function AuthProvider({ children }) {
       .get('/auth/me')
       .then((response) => {
         if (!isMounted) return;
-        setUser(response.data?.data?.user || null);
+        const freshUser = response.data?.data?.user || null;
+        setUser(freshUser);
+        setStoredUser(freshUser);
         setToken(storedToken);
       })
       .catch(() => {
@@ -87,6 +98,7 @@ export function AuthProvider({ children }) {
     }
     setToken(newToken);
     setUser(loggedInUser);
+    setStoredUser(loggedInUser, rememberMe);
     return loggedInUser;
   }
 
@@ -97,6 +109,7 @@ export function AuthProvider({ children }) {
       localStorage.setItem(TOKEN_STORAGE_KEY, newToken);
       setToken(newToken);
       setUser(registeredUser);
+      setStoredUser(registeredUser, true);
     }
     return {
       user: registeredUser,

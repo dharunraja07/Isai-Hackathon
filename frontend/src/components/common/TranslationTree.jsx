@@ -33,6 +33,10 @@ function translateNode(node, t) {
 }
 
 export default function TranslationTree({ children }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const activeLang = i18n.resolvedLanguage || i18n.language || 'en';
+  if (activeLang.startsWith('en')) {
+    return children;
+  }
   return translateNode(children, t);
 }

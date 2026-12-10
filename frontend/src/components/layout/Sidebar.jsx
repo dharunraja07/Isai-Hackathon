@@ -22,6 +22,7 @@ import {
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import { prefetchRoute } from '../../routes/routeLoaders';
 import TranslationTree from '../common/TranslationTree';
 import { KOTTRAVAI_LOGO } from '../../utils/productImages';
 
@@ -122,7 +123,7 @@ export default function Sidebar({ isOpen, onClose, collapsed, onToggleCollapse }
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 bg-[#FFFCF5] border-r border-[#E3D8C8] flex flex-col transition-all duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 bg-[#FFFCF5] border-r border-[#E3D8C8] flex flex-col transition-all duration-200 lg:sticky lg:top-0 lg:h-screen lg:self-start lg:shrink-0 lg:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         } ${collapsed ? 'lg:w-20' : 'w-64'}`}
       >
@@ -195,6 +196,8 @@ export default function Sidebar({ isOpen, onClose, collapsed, onToggleCollapse }
                           key={item.to}
                           to={item.to}
                           onClick={onClose}
+                          onMouseEnter={() => prefetchRoute(item.to)}
+                          onFocus={() => prefetchRoute(item.to)}
                           title={collapsed ? item.label : undefined}
                           className={({ isActive }) =>
                             `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
