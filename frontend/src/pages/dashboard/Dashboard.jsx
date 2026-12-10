@@ -34,8 +34,8 @@ const BRIEFING_SEVERITY = {
   success: 'bg-[#52796F]/10 border-[#52796F]/25 text-[#52796F]',
 };
 
-function DailyBriefingCard({ briefing, refreshing, notice, onRefresh }) {
-  if (!briefing) return null;
+function DailyBriefingCard({ briefing, refreshing, notice, onRefresh, visible = true }) {
+  if (!visible || (!briefing && !refreshing && !notice)) return null;
 
   return (
     <div className="bg-[#FFFCF5] border border-[#E3D8C8] rounded-2xl p-5 shadow-sm space-y-4">
@@ -47,11 +47,17 @@ function DailyBriefingCard({ briefing, refreshing, notice, onRefresh }) {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-bold text-[#292524]">Morning AI Daily Briefing</h3>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F0E9DC] text-[#78716C] border border-[#E3D8C8]">
-                {briefing.source?.startsWith('gemini') ? 'Gemini AI' : 'Live Cluster Summary'}
-              </span>
+              {briefing && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F0E9DC] text-[#78716C] border border-[#E3D8C8]">
+                  {briefing.source?.startsWith('gemini') ? 'Gemini AI' : 'Live Cluster Summary'}
+                </span>
+              )}
             </div>
-            <p className="mt-0.5 text-xs text-[#78716C] leading-relaxed">{briefing.summary}</p>
+            <p className="mt-0.5 text-xs text-[#78716C] leading-relaxed">
+              {refreshing && !briefing
+                ? 'Generating AI cluster summary...'
+                : briefing?.summary}
+            </p>
             {notice && <p className="mt-1 text-xs font-medium text-[#D97706]">{notice}</p>}
           </div>
         </div>
@@ -67,7 +73,7 @@ function DailyBriefingCard({ briefing, refreshing, notice, onRefresh }) {
         </button>
       </div>
 
-      {(briefing.items || []).length > 0 && (
+      {(briefing?.items || []).length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {briefing.items.map((item) => (
             <div
@@ -117,6 +123,7 @@ export default function Dashboard() {
   const [productionData, setProductionData] = useState(null);
   const [aiSummary, setAiSummary] = useState(null);
   const [briefing, setBriefing] = useState(null);
+  const [showBriefing, setShowBriefing] = useState(false);
   const [refreshingBriefing, setRefreshingBriefing] = useState(false);
   const [briefingNotice, setBriefingNotice] = useState('');
   const [loading, setLoading] = useState(true);
@@ -151,13 +158,14 @@ export default function Dashboard() {
         if (!ignore) setLoading(false);
       });
 
-    // Load AI briefing and forecast asynchronously so slow external AI calls never block the dashboard.
-    api
-      .get('/ai/daily-briefing')
-      .then((res) => {
-        if (!ignore) setBriefing(res.data?.data || null);
-      })
-      .catch(() => {});
+    if (isArtisan) {
+      api
+        .get('/ai/daily-briefing')
+        .then((res) => {
+          if (!ignore) setBriefing(res.data?.data || null);
+        })
+        .catch(() => {});
+    }
 
     if (!isArtisan) {
       api
@@ -173,20 +181,33 @@ export default function Dashboard() {
     };
   }, [isArtisan]);
 
-  const refreshBriefing = useCallback(async () => {
+  const refreshBriefing = useCallback(async (forceRefresh = true) => {
+    const shouldForce = forceRefresh === true;
     setRefreshingBriefing(true);
     setBriefingNotice('');
     try {
-      const res = await api.get('/ai/daily-briefing', { params: { refresh: 'true' } });
+      const res = await api.get('/ai/daily-briefing', {
+        params: shouldForce ? { refresh: 'true' } : undefined,
+      });
       setBriefing(res.data?.data || null);
     } catch (err) {
       setBriefingNotice(
-        formatAiErrorMessage(err, 'Unable to refresh AI briefing right now.')
+        formatAiErrorMessage(err, 'Unable to load AI briefing right now.')
       );
     } finally {
       setRefreshingBriefing(false);
     }
   }, []);
+
+  const handleToggleBriefing = useCallback(() => {
+    setShowBriefing((prev) => {
+      const next = !prev;
+      if (next && !briefing && !refreshingBriefing) {
+        refreshBriefing(false);
+      }
+      return next;
+    });
+  }, [briefing, refreshingBriefing, refreshBriefing]);
 
   const recentOrders = overview?.recentOrders || [];
   const lowStockAlerts = overview?.lowStockAlerts || [];
@@ -320,13 +341,19 @@ export default function Dashboard() {
               >
                 Export Reports
               </Link>
-              <Link
-                to="/ai-assistant"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-[#E3D8C8] bg-[#FFFCF5] text-[#52796F] hover:bg-[#F0E9DC] transition"
+              <button
+                type="button"
+                onClick={handleToggleBriefing}
+                aria-expanded={showBriefing}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border transition cursor-pointer ${
+                  showBriefing
+                    ? 'bg-[#52796F] text-white border-[#52796F]'
+                    : 'border-[#E3D8C8] bg-[#FFFCF5] text-[#52796F] hover:bg-[#F0E9DC]'
+                }`}
               >
                 <Sparkles className="w-4 h-4" />
-                AI Insights
-              </Link>
+                AI Summarise
+              </button>
             </div>
           </div>
 
@@ -334,7 +361,8 @@ export default function Dashboard() {
             briefing={briefing}
             refreshing={refreshingBriefing}
             notice={briefingNotice}
-            onRefresh={refreshBriefing}
+            onRefresh={() => refreshBriefing(true)}
+            visible={showBriefing}
           />
 
           {overview?.overview && <KpiCards overview={overview.overview} />}
