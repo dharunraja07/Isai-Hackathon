@@ -129,19 +129,10 @@ export default function Navbar({ onMenuClick, title = 'Dashboard' }) {
             {todayLabel}
           </span>
 
-          <button
-            type="button"
-            onClick={() => navigate(isArtisan ? '/production' : '/orders')}
-            className="sm:hidden p-2 rounded-xl bg-[#8B4513] text-white hover:bg-[#73380E] cursor-pointer"
-            aria-label={isArtisan ? 'My Work' : 'New Order'}
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-
           <Button
             size="sm"
             onClick={() => navigate(isArtisan ? '/production' : '/orders')}
-            className="hidden sm:inline-flex"
+            className="shrink-0 whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{isArtisan ? 'My Work' : 'New Order'}</span>

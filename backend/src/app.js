@@ -1,5 +1,6 @@
 import cors from 'cors';
 import express from 'express';
+import { isAllowedOrigin } from './config/cors.js';
 import { getDatabaseStatus } from './config/db.js';
 import aiRoutes from './routes/aiRoutes.js';
 import artisanRoutes from './routes/artisanRoutes.js';
@@ -61,30 +62,16 @@ app.use((req, res, next) => {
 });
 
 
-const allowedOrigins = [
-  "http://localhost:5173",
-  "https://isai-hackathon.vercel.app"
-];
-
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow production, localhost and Vercel preview deployments
-      const isVercelPreview =
-        origin &&
-        /^https:\/\/isai-hackathon-[a-z0-9-]+-dharunrajas-projects\.vercel\.app$/.test(origin);
-
-      if (
-        !origin ||
-        allowedOrigins.includes(origin) ||
-        isVercelPreview
-      ) {
+      if (isAllowedOrigin(origin)) {
         callback(null, true);
       } else {
-        callback(new Error("Not allowed by CORS"));
+        callback(new Error('Not allowed by CORS'));
       }
     },
-    credentials: true
+    credentials: true,
   })
 );
 app.use(express.json({ limit: '2mb' }));

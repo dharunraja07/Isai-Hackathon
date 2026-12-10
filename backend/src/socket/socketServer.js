@@ -1,23 +1,10 @@
 
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
+import { isAllowedOrigin } from '../config/cors.js';
 import User from '../models/User.js';
 
 let io;
-
-const allowedOrigins = [
-  'http://localhost:5173',
-  'https://isai-hackathon.vercel.app',
-];
-
-function isAllowedOrigin(origin) {
-  if (!origin) return true;
-
-  return (
-    allowedOrigins.includes(origin) ||
-    /^https:\/\/isai-hackathon-[a-z0-9-]+-dharunrajas-projects\.vercel\.app$/.test(origin)
-  );
-}
 
 export function initializeSocketServer(httpServer) {
   io = new Server(httpServer, {
