@@ -66,7 +66,7 @@ export default function KpiCards({ overview }) {
       badgeBg: 'bg-[#52796F]/10',
     },
     {
-      label: 'Pending Payments',
+      label: 'Pending Artisan Payments',
       value: formatCurrency(overview.pendingArtisanPayments ?? 0),
       icon: ClipboardList,
       tone: 'text-[#D97706]',
