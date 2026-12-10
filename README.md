@@ -2,6 +2,8 @@
 
 AI-Powered ERP Platform for Village-Level Artisan Clusters.
 
+An integrated enterprise management solution designed to digitize traditional artisan operations, enhance operational efficiency, and strengthen production management. Leveraging artificial intelligence for predictive insights, intelligent resource planning, and data-driven decision-making across the artisan ecosystem.
+
 ## Architecture
 
 - **`frontend/`**: React.js + Vite + Tailwind CSS + Chart.js (mobile-first responsive UI)
