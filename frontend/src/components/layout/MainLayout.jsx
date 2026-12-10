@@ -47,9 +47,20 @@ export default function MainLayout({ title, children }) {
 
       <div className="flex-1 flex flex-col min-w-0">
         <Navbar title={title} onMenuClick={() => setSidebarOpen(true)} />
-        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           <TranslationTree>{children}</TranslationTree>
         </main>
+        <footer className="border-t border-[#E3D8C8] bg-[#FFFCF5]/80 px-3.5 sm:px-6 lg:px-8 pt-4 pb-20 lg:pb-4">
+          <TranslationTree>
+            <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#78716C]">
+              <span>ArtisanERP · Kottravai (Revival of Heritage)</span>
+              <span>
+                Developed by{' '}
+                <span className="font-semibold text-[#8B4513]"> Team Tech Wizards</span>
+              </span>
+            </div>
+          </TranslationTree>
+        </footer>
       </div>
 
       <nav
