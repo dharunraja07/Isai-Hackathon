@@ -4,6 +4,12 @@ AI-Powered ERP Platform for Village-Level Artisan Clusters.
 
 An integrated enterprise management solution designed to digitize traditional artisan operations, enhance operational efficiency, and strengthen production management. Leveraging artificial intelligence for predictive insights, intelligent resource planning, and data-driven decision-making across the artisan ecosystem.
 
+## Demo Login Accounts
+
+- **Admin**: `admin@artisanerp.com` / `Password@123`
+- **Manager**: `manager@artisanerp.com` / `Password@123`
+- **Artisan**: `artisan@artisanerp.com` / `Password@123`
+
 ## Architecture
 
 - **`frontend/`**: React.js + Vite + Tailwind CSS + Chart.js (mobile-first responsive UI)
@@ -37,11 +43,7 @@ npm install
 npm run dev
 ```
 
-## Demo Login Accounts
 
-- **Admin**: `admin@artisanerp.com` / `Password@123`
-- **Manager**: `manager@artisanerp.com` / `Password@123`
-- **Artisan**: `artisan@artisanerp.com` / `Password@123`
 
 ## Documentation
 
