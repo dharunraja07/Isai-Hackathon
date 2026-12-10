@@ -521,7 +521,7 @@ export default function Procurement() {
                             <div>
                               <span className="text-[#78716C]">Cost: </span>
                               <strong className="text-[#292524]">
-                                {formatCurrency(po.totalCost)}
+                                {formatCurrency(po.totalAmount ?? po.totalCost)}
                               </strong>
                             </div>
                             <span className="text-[#78716C]">
@@ -577,7 +577,7 @@ export default function Procurement() {
                                   .join(', ')}
                               </td>
                               <td className="px-4 py-3 font-semibold text-[#292524]">
-                                {formatCurrency(po.totalCost)}
+                                {formatCurrency(po.totalAmount ?? po.totalCost)}
                               </td>
                               <td className="px-4 py-3 text-xs text-[#78716C]">
                                 Due {formatDate(po.expectedDeliveryDate)}
@@ -1129,7 +1129,9 @@ export default function Procurement() {
                         <p className="font-semibold text-[#292524]">{po.poNumber}</p>
                         <p className="text-[#78716C]">{po.status}</p>
                       </div>
-                      <p className="font-bold text-[#8B4513]">{formatCurrency(po.totalCost)}</p>
+                      <p className="font-bold text-[#8B4513]">
+                        {formatCurrency(po.totalAmount ?? po.totalCost)}
+                      </p>
                     </div>
                   ))}
                 </div>
