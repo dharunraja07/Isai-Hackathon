@@ -34,7 +34,9 @@ export const ALL_SCOPES = [
   'progress:write',
 ];
 
-const ADMIN_ONLY = new Set(['users:read', 'users:write', 'payments:write']);
+// Backend: only Admin may create/change payments. Managers may list users and approve/reject
+// Artisan accounts (the backend refuses Manager actions on non-Artisan accounts).
+const ADMIN_ONLY = new Set(['payments:write']);
 const ARTISAN_SCOPES = [
   'mcp',
   'erp:read',

@@ -8,6 +8,7 @@ import { ALL_SCOPES } from '../auth/role-scopes.js';
 const DEFAULT_SCOPES = ALL_SCOPES;
 
 function parseCsv(value, fallback = []) {
+  if (Array.isArray(value)) return value.map((v) => String(v).trim()).filter(Boolean);
   if (!value || typeof value !== 'string') return fallback;
   return value
     .split(',')
@@ -102,7 +103,7 @@ export function loadConfig(overrides = {}) {
     host,
     mcpServerUrl,
     backendApiUrl,
-    backendTimeoutMs: parseIntOr(overrides.backendTimeoutMs ?? process.env.BACKEND_REQUEST_TIMEOUT_MS, 10000),
+    backendTimeoutMs: parseIntOr(overrides.backendTimeoutMs ?? process.env.BACKEND_REQUEST_TIMEOUT_MS, 30000),
     internalAssertionSecret:
       overrides.internalAssertionSecret ??
       process.env.MCP_INTERNAL_ASSERTION_SECRET ??
@@ -114,11 +115,15 @@ export function loadConfig(overrides = {}) {
       signingSecret: overrides.oauthSigningSecret ?? process.env.MCP_OAUTH_SIGNING_SECRET ?? '',
       accessTokenTtlSeconds: parseIntOr(
         overrides.accessTokenTtlSeconds ?? process.env.OAUTH_ACCESS_TOKEN_TTL_SECONDS,
-        3600
+        8 * 3600
       ),
       refreshTokenTtlSeconds: parseIntOr(
         overrides.refreshTokenTtlSeconds ?? process.env.OAUTH_REFRESH_TOKEN_TTL_SECONDS,
         30 * 24 * 3600
+      ),
+      refreshReuseGraceMs: parseIntOr(
+        overrides.refreshReuseGraceMs ?? process.env.OAUTH_REFRESH_REUSE_GRACE_MS,
+        60000
       ),
       allowedRedirectSchemes: parseCsv(
         overrides.allowedRedirectSchemes ?? process.env.OAUTH_ALLOWED_REDIRECT_SCHEMES,
@@ -166,7 +171,21 @@ export function loadConfig(overrides = {}) {
       allowedHosts,
       hideUnauthorizedTools:
         overrides.hideUnauthorizedTools ?? process.env.MCP_HIDE_UNAUTHORIZED_TOOLS === 'true',
-      confirmationTtlMs: parseIntOr(overrides.confirmationTtlMs ?? process.env.CONFIRMATION_TTL_MS, 10 * 60 * 1000),
+      // chat    (default): prepare_* is pre-approved; the user confirms in the chat (the AI client's
+      //                    own "Allow tool" prompt + the AI asking them). No browser redirect, no re-login.
+      // browser (strict) : every prepare_* needs a separate human approval on /approve/:actionId.
+      approvalMode: ['chat', 'browser'].includes(
+        String(overrides.approvalMode ?? process.env.MCP_APPROVAL_MODE ?? 'chat').toLowerCase()
+      )
+        ? String(overrides.approvalMode ?? process.env.MCP_APPROVAL_MODE ?? 'chat').toLowerCase()
+        : 'chat',
+      // Optional hardening: these action types ALWAYS require browser approval, even in chat mode.
+      // e.g. MCP_BROWSER_APPROVAL_ACTIONS=create_payment,payment_status_update,reject_user,delete_customer
+      browserApprovalActions: parseCsv(
+        overrides.browserApprovalActions ?? process.env.MCP_BROWSER_APPROVAL_ACTIONS,
+        []
+      ),
+      confirmationTtlMs: parseIntOr(overrides.confirmationTtlMs ?? process.env.CONFIRMATION_TTL_MS, 30 * 60 * 1000),
       confirmationStoreFile:
         overrides.confirmationStoreFile !== undefined
           ? overrides.confirmationStoreFile

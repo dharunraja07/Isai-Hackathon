@@ -165,7 +165,7 @@ export function registerInventoryTools(server, services) {
     {
       title: 'Prepare Stock Adjustment',
       description:
-        'Stage 1 of inventory adjustment: validate material and adjustment details and create a pending approval actionId.',
+        'Stage 1 of inventory adjustment: validate material and adjustment details and create a pending actionId.',
       inputSchema: prepareStockAdjustmentInputSchema,
       annotations: { readOnlyHint: true, idempotentHint: false, openWorldHint: false },
     },
@@ -201,7 +201,7 @@ export function registerInventoryTools(server, services) {
         );
 
         return {
-          summary: `Prepared stock adjustment ${staged.actionId}. Approve before calling execute_stock_adjustment.`,
+          summary: `Prepared stock adjustment ${staged.actionId}. Confirm with the user before calling execute_stock_adjustment.`,
           data: { confirmation: staged },
           actionId: staged.actionId,
         };

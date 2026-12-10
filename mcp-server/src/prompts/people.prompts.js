@@ -30,7 +30,7 @@ List my open assignments with remaining quantities, my recent attendance, and an
       runAuthorizedPrompt({ promptName: 'pending_user_review', ctx, services }, () =>
         msg(`Review pending ArtisanERP registrations.
 Call get_users with approvalStatus=Pending. For each, show name, email, role and registration date.
-Do not approve anything yourself: if I ask, use prepare_approve_user and give me the approvalUrl so I can approve it.`)
+Do not approve anyone without my explicit yes: if I ask, use prepare_approve_user, show me the summary, and only call execute_approve_user after I confirm in this chat.`)
       )
   );
 }

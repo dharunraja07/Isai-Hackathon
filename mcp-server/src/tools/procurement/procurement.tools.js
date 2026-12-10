@@ -94,7 +94,7 @@ export function registerProcurementTools(server, services) {
     {
       title: 'Prepare Purchase Order',
       description:
-        'Stage 1 of raw material procurement: validate supplier and materials, return actionId requiring human approval.',
+        'Stage 1 of raw material procurement: validate supplier and materials, return actionId requiring user confirmation.',
       inputSchema: z.object({
         supplierId: objectIdSchema,
         items: z
@@ -146,7 +146,7 @@ export function registerProcurementTools(server, services) {
         );
 
         return {
-          summary: `Prepared purchase order ${staged.actionId}. Approve before calling execute_purchase_order.`,
+          summary: `Prepared purchase order ${staged.actionId}. Confirm with the user before calling execute_purchase_order.`,
           data: { confirmation: staged },
           actionId: staged.actionId,
         };
@@ -157,7 +157,7 @@ export function registerProcurementTools(server, services) {
     'execute_purchase_order',
     {
       title: 'Execute Approved Purchase Order',
-      description: 'Stage 2 of procurement: create a purchase order after trusted human approval.',
+      description: 'Stage 2 of procurement: create a purchase order after user confirmation.',
       inputSchema: z.object({ actionId: z.string().trim().min(8).max(80) }),
       annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -192,7 +192,7 @@ export function registerProcurementTools(server, services) {
     'prepare_purchase_order_status_update',
     {
       title: 'Prepare Purchase Order Status Update',
-      description: 'Stage 1 of purchase order status update: create pending approval actionId.',
+      description: 'Stage 1 of purchase order status update: create a pending actionId.',
       inputSchema: z.object({
         purchaseOrderId: objectIdSchema,
         status: z.enum(['Pending', 'Ordered', 'Cancelled']),
@@ -221,7 +221,7 @@ export function registerProcurementTools(server, services) {
           );
 
           return {
-            summary: `Prepared PO status update ${staged.actionId}. Approve before calling execute_purchase_order_status_update.`,
+            summary: `Prepared PO status update ${staged.actionId}. Confirm with the user before calling execute_purchase_order_status_update.`,
             data: { confirmation: staged },
             actionId: staged.actionId,
           };

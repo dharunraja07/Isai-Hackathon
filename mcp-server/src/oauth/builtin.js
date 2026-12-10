@@ -43,6 +43,11 @@ export function createBuiltinOAuth(config, services) {
   const form = express.urlencoded({ extended: false, limit: '20kb' });
   const usedCodes = new Map(); // jti -> exp (single-use authorization codes)
   const failedLogins = new Map(); // email -> { count, resetAt }
+  const rotated = new Map(); // old refresh jti -> { tokens, until } (60s retry grace)
+  function pruneRotated() {
+    const now = Date.now();
+    for (const [jti, v] of rotated) if (v.until <= now) rotated.delete(jti);
+  }
 
   const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, maxRequests: 30 });
   const registerLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 20 });
@@ -298,20 +303,39 @@ export function createBuiltinOAuth(config, services) {
         } catch {
           return oauthError(res, 400, 'invalid_grant', 'Refresh token is invalid or expired.');
         }
-        if (tokenService.isTokenRevoked(rt.jti)) {
-          return oauthError(res, 400, 'invalid_grant', 'Refresh token has been used or revoked.');
-        }
         if (b.client_id && !safeEqual(rt.client_id, b.client_id)) {
           return oauthError(res, 400, 'invalid_grant', 'client_id mismatch.');
         }
+
+        // Clients often retry or fire two refreshes at once. If this token was rotated within the
+        // last minute, hand back the SAME new tokens instead of failing (a failure here makes the
+        // client throw the user back to the login page).
+        pruneRotated();
+        const recent = rotated.get(rt.jti);
+        if (recent) {
+          res.set({ 'Cache-Control': 'no-store', Pragma: 'no-cache' });
+          return res.status(200).json(recent.tokens);
+        }
+        if (tokenService.isTokenRevoked(rt.jti)) {
+          return oauthError(res, 400, 'invalid_grant', 'Refresh token has been used or revoked.');
+        }
+
         // Re-validate the live ERP account (still approved/active, role unchanged).
+        // Only a definite "no" from the backend (401/403) ends the session. If the backend is
+        // asleep / slow / temporarily failing, do NOT log the user out: tool calls are still
+        // checked against the live backend one by one, so access stays safe.
         try {
           await backendClient.get('/auth/me', undefined, rt.identity);
-        } catch {
-          return oauthError(res, 400, 'invalid_grant', 'Account is no longer valid. Please sign in again.');
+        } catch (err) {
+          if (err?.statusCode === 401 || err?.statusCode === 403) {
+            return oauthError(res, 400, 'invalid_grant', 'Account is no longer valid. Please sign in again.');
+          }
+          logger.warn('Backend unavailable during token refresh; keeping session', { error: err?.message });
         }
-        tokenService.revokeToken(rt.jti, rt.exp);
+
         const tokens = await issueTokenPair(rt.identity, String(rt.scope).split(' '), rt.client_id);
+        tokenService.revokeToken(rt.jti, rt.exp);
+        rotated.set(rt.jti, { tokens, until: Date.now() + config.oauth.refreshReuseGraceMs });
         res.set({ 'Cache-Control': 'no-store', Pragma: 'no-cache' });
         return res.status(200).json(tokens);
       }

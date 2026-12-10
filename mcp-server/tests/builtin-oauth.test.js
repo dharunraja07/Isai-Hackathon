@@ -30,8 +30,10 @@ async function freePort() {
 }
 
 async function startStubBackend(calls) {
+  const state = { down: false };
   const app = express();
   app.use(express.json());
+  app.use((_req, res, next) => (state.down ? res.status(503).json({ success: false, message: 'waking up' }) : next()));
   const ok = (res, data) => res.json({ success: true, message: 'ok', data });
   const fail = (res, status, message) => res.status(status).json({ success: false, message, data: null });
 
@@ -70,9 +72,15 @@ async function startStubBackend(calls) {
     return ok(res, { token: `erp-token-${u.id}`, user: { id: u.id, name: u.name, email: req.body.email, role: u.role } });
   });
   app.get('/api/auth/me', (req, res) => ok(res, { user: { id: req.user.id, name: req.user.name, role: req.user.role } }));
-  app.get('/api/auth/users', roles('Admin'), (_req, res) => ok(res, { users: Object.entries(USERS).map(([email, u]) => ({ id: u.id, email, name: u.name, role: u.role, approvalStatus: u.approvalStatus })) }));
+  app.get('/api/auth/users', roles('Admin', 'Manager'), (req, res) =>
+    ok(res, {
+      users: Object.entries(USERS)
+        .filter(([, u]) => req.user.role === 'Admin' || u.role === 'Artisan')
+        .map(([email, u]) => ({ id: u.id, email, name: u.name, role: u.role, approvalStatus: u.approvalStatus })),
+    }));
   app.get('/api/artisans/me', (req, res) =>
     req.user.role === 'Artisan' ? ok(res, { artisan: { _id: ARTISAN_PROFILE_ID, name: req.user.name } }) : fail(res, 404, 'No artisan profile'));
+  app.get('/api/ai/daily-briefing', (_req, res) => ok(res, { briefing: 'Good morning' }));
   app.get('/api/orders', roles('Admin', 'Manager'), (_req, res) => ok(res, { orders: [], pagination: { total: 0 } }));
   app.post('/api/customers', roles('Admin', 'Manager'), (req, res) => {
     calls.push({ path: '/customers', by: req.user.role, body: req.body });
@@ -83,10 +91,10 @@ async function startStubBackend(calls) {
     ok(res, { assignment: { _id: req.params.id } });
   });
   const server = await new Promise((resolve) => { const l = app.listen(0, '127.0.0.1', () => resolve(l)); });
-  return { url: `http://127.0.0.1:${server.address().port}/api`, server };
+  return { url: `http://127.0.0.1:${server.address().port}/api`, server, state };
 }
 
-async function setup() {
+async function setup(overrides = {}) {
   const calls = [];
   const backend = await startStubBackend(calls);
   const port = await freePort();
@@ -102,12 +110,13 @@ async function setup() {
     allowInsecureIssuer: true,
     rateLimitMaxRequests: 1000,
     accessTokenTtlSeconds: 3600,
+    ...overrides,
   });
   const { app, close } = createMcpApp(config);
   const server = await new Promise((resolve) => { const l = app.listen(port, '127.0.0.1', () => resolve(l)); });
   const base = `http://127.0.0.1:${port}`;
   return {
-    base, calls, config, backend,
+    base, calls, config, backend, state: backend.state,
     mcpUrl: `${base}/mcp`,
     async stop() {
       await close();
@@ -200,7 +209,7 @@ test('Built-in OAuth: Manager signs in with ERP credentials and gets manager acc
     assert.equal(tokens.token_type, 'Bearer');
     const scopes = tokens.scope.split(' ');
     assert.ok(scopes.includes('orders:write') && scopes.includes('customers:write'));
-    assert.ok(!scopes.includes('users:write'), 'Manager must not receive user-admin scope');
+    assert.ok(scopes.includes('users:write'), 'Manager may approve/reject Artisan accounts (backend rule)');
     assert.ok(!scopes.includes('payments:write'), 'Manager must not receive payment-write scope');
 
     const conn = await connectTestMcpClient(env.mcpUrl, tokens.access_token);
@@ -208,9 +217,13 @@ test('Built-in OAuth: Manager signs in with ERP credentials and gets manager acc
       const orders = await conn.client.callTool({ name: 'get_orders', arguments: {} });
       assert.ok(!orders.isError, 'manager can read orders');
 
-      const users = await conn.client.callTool({ name: 'get_users', arguments: {} });
-      assert.ok(users.isError);
-      assert.equal(parse(users).error.code, 'FORBIDDEN');
+      // Backend change: Managers may list users, but only Artisan accounts come back.
+      const users = parse(await conn.client.callTool({ name: 'get_users', arguments: {} }));
+      assert.ok(users.users.length > 0 && users.users.every((u) => u.role === 'Artisan'));
+
+      // Editing someone else's profile stays Admin-only.
+      const edit = await conn.client.callTool({ name: 'prepare_update_user_profile', arguments: { userId: hex(3), name: 'Zed Zed' } });
+      assert.equal(parse(edit).error.code, 'FORBIDDEN');
 
       const pay = await conn.client.callTool({ name: 'prepare_create_payment', arguments: { artisanId: hex(3), periodStart: '2026-01-01', periodEnd: '2026-01-31' } });
       assert.ok(pay.isError, 'payments are admin-only');
@@ -256,8 +269,8 @@ test('Built-in OAuth: Artisan is confined to self-service tools', async () => {
   }
 });
 
-test('Built-in OAuth: two-stage write with browser approval (Manager) and Artisan cannot approve', async () => {
-  const env = await setup();
+test('Browser approval mode (strict): approval page required, Artisan cannot approve', async () => {
+  const env = await setup({ approvalMode: 'browser' });
   try {
     const mgr = (await fullFlow(env, 'manager@t.in', 'Mgr#12345')).tokens;
     const conn = await connectTestMcpClient(env.mcpUrl, mgr.access_token);
@@ -347,8 +360,8 @@ test('Built-in OAuth: login/PKCE/redirect attacks are rejected', async () => {
   }
 });
 
-test('Built-in OAuth: refresh rotates, old token dies, deactivated user is cut off', async () => {
-  const env = await setup();
+test('Built-in OAuth: refresh rotates, old token dies after the grace window, deactivated user is cut off', async () => {
+  const env = await setup({ refreshReuseGraceMs: 300 });
   try {
     const flow = await fullFlow(env, 'manager@t.in', 'Mgr#12345');
     const refresh = (rt) => fetch(`${env.base}/oauth/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: formBody({ grant_type: 'refresh_token', refresh_token: rt, client_id: flow.client.client_id }) });
@@ -357,7 +370,12 @@ test('Built-in OAuth: refresh rotates, old token dies, deactivated user is cut o
     assert.equal(r1.status, 200);
     const t2 = await r1.json();
     assert.notEqual(t2.refresh_token, flow.tokens.refresh_token);
-    assert.equal((await refresh(flow.tokens.refresh_token)).status, 400, 'rotated-out refresh token is dead');
+    // A retry / concurrent refresh inside the grace window gets the SAME tokens (no forced re-login).
+    const retry = await refresh(flow.tokens.refresh_token);
+    assert.equal(retry.status, 200);
+    assert.equal((await retry.json()).refresh_token, t2.refresh_token);
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal((await refresh(flow.tokens.refresh_token)).status, 400, 'rotated-out refresh token is dead after the grace window');
 
     USERS['manager@t.in'].isActive = false;
     try {
@@ -368,6 +386,113 @@ test('Built-in OAuth: refresh rotates, old token dies, deactivated user is cut o
       await conn.disconnect();
     } finally {
       USERS['manager@t.in'].isActive = true;
+    }
+  } finally {
+    await env.stop();
+  }
+});
+
+
+test('Chat mode (default): one sign-in, then prepare -> confirm in chat -> execute, with no browser step', async () => {
+  const env = await setup({ approvalMode: 'chat' });
+  try {
+    const { tokens } = await fullFlow(env, 'manager@t.in', 'Mgr#12345');
+    const conn = await connectTestMcpClient(env.mcpUrl, tokens.access_token);
+    try {
+      const prepRaw = await conn.client.callTool({ name: 'prepare_create_customer', arguments: { name: 'Chat Stores', phone: '9876500000' } });
+      const prep = parse(prepRaw);
+      assert.match(JSON.stringify(prepRaw), /confirm in this chat/i, 'AI is told to ask the user in the chat');
+      assert.doesNotMatch(JSON.stringify(prepRaw), /\/approve\//, 'no browser link is offered');
+      assert.equal(prep.confirmation.autoApproved, true);
+      assert.equal(prep.confirmation.approvalUrl, undefined, 'no approval link in chat mode');
+      assert.equal(env.calls.length, 0, 'prepare changes nothing');
+
+      const done = await conn.client.callTool({ name: 'execute_create_customer', arguments: { actionId: prep.confirmation.actionId } });
+      assert.ok(!done.isError, JSON.stringify(done));
+      assert.equal(env.calls.length, 1);
+
+      // Several more tasks on the SAME token: still no re-authentication of any kind.
+      for (let i = 0; i < 3; i++) {
+        const p = parse(await conn.client.callTool({ name: 'prepare_create_customer', arguments: { name: `Batch ${i}`, phone: '9876500001' } }));
+        assert.ok(!(await conn.client.callTool({ name: 'execute_create_customer', arguments: { actionId: p.confirmation.actionId } })).isError);
+      }
+      assert.equal(env.calls.length, 4);
+
+      // Single-use still holds.
+      const replay = await conn.client.callTool({ name: 'execute_create_customer', arguments: { actionId: prep.confirmation.actionId } });
+      assert.ok(replay.isError);
+      assert.equal(env.calls.length, 4);
+    } finally {
+      await conn.disconnect();
+    }
+  } finally {
+    await env.stop();
+  }
+});
+
+test('Chat mode: selected high-risk actions can still be forced to browser approval', async () => {
+  const env = await setup({ approvalMode: 'chat', browserApprovalActions: ['create_customer'] });
+  try {
+    const { tokens } = await fullFlow(env, 'manager@t.in', 'Mgr#12345');
+    const conn = await connectTestMcpClient(env.mcpUrl, tokens.access_token);
+    try {
+      const prep = parse(await conn.client.callTool({ name: 'prepare_create_customer', arguments: { name: 'Strict Stores', phone: '9876500002' } }));
+      assert.ok(prep.confirmation.approvalUrl, 'listed action keeps the approval link');
+      const early = await conn.client.callTool({ name: 'execute_create_customer', arguments: { actionId: prep.confirmation.actionId } });
+      assert.equal(parse(early).error.code, 'APPROVAL_REQUIRED');
+      assert.equal(env.calls.length, 0);
+    } finally {
+      await conn.disconnect();
+    }
+  } finally {
+    await env.stop();
+  }
+});
+
+test('Session stability: a sleeping/failing backend during token refresh does NOT log the user out', async () => {
+  const env = await setup();
+  try {
+    const flow = await fullFlow(env, 'artisan@t.in', 'Art#12345');
+    env.state.down = true; // backend asleep (503 on everything)
+    const res = await fetch(`${env.base}/oauth/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: formBody({ grant_type: 'refresh_token', refresh_token: flow.tokens.refresh_token, client_id: flow.client.client_id }) });
+    assert.equal(res.status, 200, 'session survives a transient backend outage');
+    const t2 = await res.json();
+    env.state.down = false;
+    const conn = await connectTestMcpClient(env.mcpUrl, t2.access_token);
+    try {
+      assert.ok(!(await conn.client.callTool({ name: 'get_my_profile', arguments: {} })).isError);
+    } finally {
+      await conn.disconnect();
+    }
+  } finally {
+    await env.stop();
+  }
+});
+
+test('Backend update: Manager approves an Artisan account via MCP; Admin edits another user; profile accepts new fields', async () => {
+  const env = await setup({ approvalMode: 'chat' });
+  try {
+    const mgr = (await fullFlow(env, 'manager@t.in', 'Mgr#12345')).tokens;
+    const conn = await connectTestMcpClient(env.mcpUrl, mgr.access_token);
+    try {
+      const ok = parse(await conn.client.callTool({ name: 'prepare_approve_user', arguments: { userId: hex(4) } }));
+      assert.ok(ok.confirmation.actionId, 'Manager may prepare approval of an Artisan account');
+      const bad = await conn.client.callTool({ name: 'prepare_reject_user', arguments: { userId: hex(1) } });
+      assert.ok(bad.isError, 'Manager may NOT act on an Admin account');
+    } finally {
+      await conn.disconnect();
+    }
+    const adm = (await fullFlow(env, 'admin@t.in', 'Admin#123')).tokens;
+    const c2 = await connectTestMcpClient(env.mcpUrl, adm.access_token);
+    try {
+      const p = parse(await c2.client.callTool({ name: 'prepare_update_user_profile', arguments: { userId: hex(3), address: '12 Weavers Lane', profilePicture: 'https://img.example/a.png' } }));
+      assert.ok(p.confirmation.actionId);
+      const own = await c2.client.callTool({ name: 'update_my_profile', arguments: {} });
+      assert.ok(own.isError, 'empty profile update rejected');
+      const briefing = await c2.client.callTool({ name: 'get_daily_briefing', arguments: {} });
+      assert.ok(briefing, 'daily briefing tool is callable');
+    } finally {
+      await c2.disconnect();
     }
   } finally {
     await env.stop();

@@ -26,6 +26,8 @@ const INTENTIONALLY_EXCLUDED = new Set([
   'POST /auth/login', // credential entry happens in the OAuth login page, never via the model
   'POST /auth/managers', // would pass a new password through the LLM transcript
   'POST /products/upload-image', // multipart binary upload is not representable as an MCP tool
+  'POST /auth/me/profile-picture', // multipart image upload (use update_my_profile with a picture URL)
+  'POST /auth/users/:id/profile-picture', // multipart image upload (use update_user_profile with a picture URL)
 ]);
 
 function backendOperations() {
@@ -100,7 +102,7 @@ test('Tool registry and authorization policy are in exact parity; write tools co
   assert.equal(new Set(names).size, names.length, 'duplicate tool names');
 });
 
-test('RBAC matrix: Artisan gets only self-service tools; user admin and payment writes are Admin-only', () => {
+test('RBAC matrix: Artisan is self-service only; payments and other-user edits are Admin-only', () => {
   const allowedFor = (role) =>
     Object.entries(TOOL_PERMISSIONS)
       .filter(([, p]) => p.roles.includes(role) && p.scopes.every((s) => ROLE_SCOPES[role].includes(s)))
@@ -112,9 +114,15 @@ test('RBAC matrix: Artisan gets only self-service tools; user admin and payment 
   assert.deepEqual(artisan.filter((n) => /^(prepare|execute|update|create|delete|mark)/.test(n)), ['update_my_assignment_progress', 'update_my_profile']);
 
   const manager = allowedFor('Manager');
-  for (const n of ['get_users', 'prepare_approve_user', 'prepare_reject_user', 'prepare_create_payment', 'prepare_payment_status_update']) {
+  // Backend: Admin-only payments and Admin-only editing of other users' profiles.
+  for (const n of ['prepare_create_payment', 'prepare_payment_status_update', 'prepare_update_user_profile']) {
     assert.ok(!manager.includes(n), `Manager must not be able to use ${n}`);
   }
+  // Backend now lets Managers list users and approve/reject Artisan accounts.
+  for (const n of ['get_users', 'prepare_approve_user', 'prepare_reject_user']) {
+    assert.ok(manager.includes(n), `Manager should be able to use ${n}`);
+  }
+  assert.ok(!artisan.includes('get_users'), 'Artisan must not list users');
   const admin = allowedFor('Admin');
   for (const n of ['get_users', 'prepare_approve_user', 'prepare_create_payment', 'prepare_create_customer']) {
     assert.ok(admin.includes(n), `Admin should be able to use ${n}`);

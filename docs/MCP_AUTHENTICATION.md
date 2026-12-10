@@ -92,3 +92,13 @@ The MCP server can act as its own OAuth 2.1 authorization server, authenticating
 
 `MCP_HIDE_UNAUTHORIZED_TOOLS=true` hides tools a role cannot use from `tools/list`. It is off by default because the SDK
 rejects calls to hidden tools before the audit layer, so probing of hidden tools would not be audit-logged.
+
+
+---
+
+## Confirmation modes and session behaviour (v1.2)
+
+- `MCP_APPROVAL_MODE=chat` (default): `prepare_*` is pre-approved and the AI must get the user's explicit yes **in the chat** before `execute_*`. No browser redirect and no re-login per task. `execute_*` remains single-use, role-checked and audit-logged.
+- `MCP_APPROVAL_MODE=browser`: strict mode; each change needs approval on `/approve/:actionId`.
+- `MCP_BROWSER_APPROVAL_ACTIONS=a,b`: action types that always need browser approval, even in chat mode.
+- Session: 8h access token (`OAUTH_ACCESS_TOKEN_TTL_SECONDS`), 30-day rotating refresh token. A refresh retried within `OAUTH_REFRESH_REUSE_GRACE_MS` (60s) returns the same tokens, and a sleeping/failing backend no longer forces a re-login (only a definite 401/403 from the backend ends the session). Every tool call is still checked live against the backend.

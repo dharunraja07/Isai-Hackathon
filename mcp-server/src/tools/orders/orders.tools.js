@@ -179,7 +179,7 @@ export function registerOrderTools(server, services) {
     {
       title: 'Prepare New Order',
       description:
-        'Stage 1 of order creation: validate customer and items, calculate preview, and create a pending actionId requiring trusted human approval before calling execute_order.',
+        'Stage 1 of order creation: validate customer and items, calculate preview, and create a pending actionId requiring user confirmation before calling execute_order.',
       inputSchema: prepareOrderInputSchema,
       annotations: { readOnlyHint: true, idempotentHint: false, openWorldHint: false },
     },
@@ -217,7 +217,7 @@ export function registerOrderTools(server, services) {
         );
 
         return {
-          summary: `Prepared order action ${staged.actionId}. Trusted human approval is required at /approvals/${staged.actionId}/approve before calling execute_order.`,
+          summary: `Prepared order action ${staged.actionId}. Confirm with the user before calling execute_order.`,
           data: { confirmation: staged },
           actionId: staged.actionId,
         };
@@ -229,7 +229,7 @@ export function registerOrderTools(server, services) {
     {
       title: 'Execute Approved Order',
       description:
-        'Stage 2 of order creation: execute a previously prepared and human-approved order actionId once.',
+        'Stage 2 of order creation: execute a previously prepared and confirmed order actionId once.',
       inputSchema: executeActionInputSchema,
       annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -262,7 +262,7 @@ export function registerOrderTools(server, services) {
     {
       title: 'Prepare Order Update',
       description:
-        'Stage 1 of order modification: prepare an update to an existing order and return an actionId requiring trusted approval.',
+        'Stage 1 of order modification: prepare an update to an existing order and return an actionId requiring user confirmation.',
       inputSchema: prepareOrderUpdateInputSchema,
       annotations: { readOnlyHint: true, idempotentHint: false, openWorldHint: false },
     },
@@ -301,7 +301,7 @@ export function registerOrderTools(server, services) {
         );
 
         return {
-          summary: `Prepared order update ${staged.actionId}. Approve before calling execute_order_update.`,
+          summary: `Prepared order update ${staged.actionId}. Confirm with the user before calling execute_order_update.`,
           data: { confirmation: staged },
           actionId: staged.actionId,
         };
@@ -312,7 +312,7 @@ export function registerOrderTools(server, services) {
     'execute_order_update',
     {
       title: 'Execute Approved Order Update',
-      description: 'Stage 2 of order modification: execute a human-approved order update actionId.',
+      description: 'Stage 2 of order modification: execute a confirmed order update actionId.',
       inputSchema: executeActionInputSchema,
       annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -353,7 +353,7 @@ export function registerOrderTools(server, services) {
     {
       title: 'Prepare Order Status Update',
       description:
-        'Stage 1 of order status transition (including cancellation): prepare an approval actionId before executing.',
+        'Stage 1 of order status transition (including cancellation): prepare an actionId, confirm with the user, then execute.',
       inputSchema: prepareOrderStatusInputSchema,
       annotations: { readOnlyHint: true, idempotentHint: false, openWorldHint: false },
     },
@@ -386,7 +386,7 @@ export function registerOrderTools(server, services) {
         );
 
         return {
-          summary: `Prepared order status change ${staged.actionId}. Approve before calling execute_order_status_update.`,
+          summary: `Prepared order status change ${staged.actionId}. Confirm with the user before calling execute_order_status_update.`,
           data: { confirmation: staged },
           actionId: staged.actionId,
         };
@@ -397,7 +397,7 @@ export function registerOrderTools(server, services) {
     'execute_order_status_update',
     {
       title: 'Execute Approved Order Status Update',
-      description: 'Stage 2 of order status transition: execute an approved status update actionId.',
+      description: 'Stage 2 of order status transition: execute a confirmed status update actionId.',
       inputSchema: executeActionInputSchema,
       annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },

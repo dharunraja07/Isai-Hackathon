@@ -58,6 +58,7 @@ export async function startTestMcpServer({
   const oauthAuthority = authority || (await createTestOAuthAuthority());
 
   const config = loadConfig({
+    approvalMode: 'browser',
     nodeEnv: 'test',
     host: '127.0.0.1',
     port: 0,

@@ -101,6 +101,14 @@ export function createConfirmationService(config) {
     const idempotencyKey = crypto.randomUUID();
     const now = Date.now();
 
+    // Chat mode: the person confirms in the conversation (their AI client asks "Allow tool?" before
+    // execute_*), so we do not bounce them to a browser page. Selected high-risk action types can
+    // still be forced through browser approval with MCP_BROWSER_APPROVAL_ACTIONS.
+    const autoApprove =
+      config.security.approvalMode === 'chat' &&
+      !(config.security.browserApprovalActions || []).includes(actionType) &&
+      ['Admin', 'Manager'].includes(identity.role);
+
     const record = {
       actionId,
       idempotencyKey,
@@ -108,7 +116,8 @@ export function createConfirmationService(config) {
       payload,
       preview: preview || payload,
       summary: summary || `Pending ${actionType}`,
-      status: 'pending',
+      status: autoApprove ? 'approved' : 'pending',
+      autoApproved: autoApprove,
       createdBy: identity.userId || identity.sub,
       createdByEmail: identity.email || null,
       role: identity.role,
@@ -117,8 +126,8 @@ export function createConfirmationService(config) {
       createdAt: new Date(now).toISOString(),
       expiresAtMs: now + ttlMs,
       expiresAt: new Date(now + ttlMs).toISOString(),
-      approvedBy: null,
-      approvedAt: null,
+      approvedBy: autoApprove ? identity.userId || identity.email || identity.sub : null,
+      approvedAt: autoApprove ? new Date(now).toISOString() : null,
       rejectedBy: null,
       rejectedAt: null,
       consumedAt: null,
@@ -280,7 +289,8 @@ export function createConfirmationService(config) {
 
 function toPublicSummary(record, approvalBase = '') {
   return {
-    ...(approvalBase ? { approvalUrl: `${approvalBase}/approve/${record.actionId}` } : {}),
+    ...(approvalBase && !record.autoApproved ? { approvalUrl: `${approvalBase}/approve/${record.actionId}` } : {}),
+    ...(record.autoApproved ? { confirmationMode: 'chat', autoApproved: true } : {}),
     actionId: record.actionId,
     idempotencyKey: record.idempotencyKey,
     actionType: record.actionType,

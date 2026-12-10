@@ -94,7 +94,7 @@ test('Security Audit: OAuth rejects HS256/none alg confusion, future nbf, and su
 
       const conn = await connectTestMcpClient(srv.mcpUrl, token);
       const list = await conn.client.listTools();
-      assert.equal(list.tools.length, 122);
+      assert.equal(list.tools.length, 125);
       await conn.disconnect();
     }
   } finally {

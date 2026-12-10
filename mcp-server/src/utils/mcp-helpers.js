@@ -16,7 +16,17 @@ export async function runAuthorizedTool({ name, ctx, services, targetContext }, 
     });
     authorizeTool(identity, name, targetContext);
 
-    const { summary, data, actionId } = await fn(identity);
+    let { summary, data, actionId } = await fn(identity);
+
+    // Chat-mode confirmation: replace any per-tool "needs browser approval" wording with one
+    // consistent instruction, so the AI asks the user in the chat instead of sending them away.
+    if (name.startsWith('prepare_') && data?.confirmation?.autoApproved) {
+      const executeName = name.replace('prepare_', 'execute_');
+      summary =
+        `Prepared: ${data.confirmation.summary}. NOTHING HAS BEEN CHANGED YET. ` +
+        `Show this summary to the user, ask them to confirm in this chat, and only after an explicit yes ` +
+        `call ${executeName} with actionId ${data.confirmation.actionId}. If they say no, do not execute.`;
+    }
 
     await services.auditService.record({
       correlationId: ctx?.http?.req?.headers?.get?.('x-correlation-id') || null,

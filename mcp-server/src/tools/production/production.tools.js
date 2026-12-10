@@ -150,7 +150,7 @@ export function registerProductionTools(server, services) {
     {
       title: 'Prepare Work Assignment',
       description:
-        'Stage 1 of artisan task assignment: validate production plan and artisan, create pending actionId requiring approval.',
+        'Stage 1 of artisan task assignment: validate production plan and artisan, create pending actionId requiring user confirmation.',
       inputSchema: prepareWorkAssignmentInputSchema,
       annotations: { readOnlyHint: true, idempotentHint: false, openWorldHint: false },
     },
@@ -188,7 +188,7 @@ export function registerProductionTools(server, services) {
         );
 
         return {
-          summary: `Prepared work assignment ${staged.actionId}. Approve before calling execute_work_assignment.`,
+          summary: `Prepared work assignment ${staged.actionId}. Confirm with the user before calling execute_work_assignment.`,
           data: { confirmation: staged },
           actionId: staged.actionId,
         };
@@ -242,7 +242,7 @@ export function registerProductionTools(server, services) {
     {
       title: 'Prepare Production Status Update',
       description:
-        'Stage 1 of production stage transition: validate plan and create approval actionId before executing.',
+        'Stage 1 of production stage transition: validate plan and create an actionId, confirm with the user, then execute.',
       inputSchema: prepareProductionStatusInputSchema,
       annotations: { readOnlyHint: true, idempotentHint: false, openWorldHint: false },
     },
@@ -276,7 +276,7 @@ export function registerProductionTools(server, services) {
           );
 
           return {
-            summary: `Prepared production status update ${staged.actionId}. Approve before calling execute_production_status_update.`,
+            summary: `Prepared production status update ${staged.actionId}. Confirm with the user before calling execute_production_status_update.`,
             data: { confirmation: staged },
             actionId: staged.actionId,
           };

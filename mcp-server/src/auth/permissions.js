@@ -107,11 +107,13 @@ export const TOOL_PERMISSIONS = {
   get_demand_forecast: { roles: ADMIN_MANAGER, scopes: ['ai:use'] },
   get_artisan_recommendations: { roles: ADMIN_MANAGER, scopes: ['ai:use'] },
   ask_erp_assistant: { roles: ALL_ROLES, scopes: ['ai:use'] },
+  get_daily_briefing: { roles: ALL_ROLES, scopes: ['ai:use'] },
 
   // User administration (Admin only)
-  get_users: { roles: ADMIN, scopes: ['users:read'] },
-  ...writePair('approve_user', ADMIN, ['users:write']),
-  ...writePair('reject_user', ADMIN, ['users:write']),
+  get_users: { roles: ADMIN_MANAGER, scopes: ['users:read'] }, // Manager sees Artisan accounts only (backend-enforced)
+  ...writePair('approve_user', ADMIN_MANAGER, ['users:write']), // Manager: Artisan accounts only (backend-enforced)
+  ...writePair('update_user_profile', ADMIN, ['users:write']),
+  ...writePair('reject_user', ADMIN_MANAGER, ['users:write']),
 
   // Customers
   get_customers: { roles: ADMIN_MANAGER, scopes: ['customers:read'] },
@@ -161,7 +163,7 @@ export const RESOURCE_PERMISSIONS = {
   'production_status': { roles: ADMIN_MANAGER, scopes: ['production:read'] },
   'artisans_summary': { roles: ADMIN_MANAGER, scopes: ['artisans:read'] },
   'me_profile': { roles: ALL_ROLES, scopes: ['profile'] },
-  'users_pending': { roles: ADMIN, scopes: ['users:read'] },
+  'users_pending': { roles: ADMIN_MANAGER, scopes: ['users:read'] },
 };
 
 export const PROMPT_PERMISSIONS = {
@@ -173,5 +175,5 @@ export const PROMPT_PERMISSIONS = {
   pending_order_analysis: { roles: ADMIN_MANAGER, scopes: ['orders:read'] },
   procurement_recommendation: { roles: ADMIN_MANAGER, scopes: ['procurement:read'] },
   my_work_summary: { roles: ARTISAN, scopes: ['production:read'] },
-  pending_user_review: { roles: ADMIN, scopes: ['users:read'] },
+  pending_user_review: { roles: ADMIN_MANAGER, scopes: ['users:read'] },
 };

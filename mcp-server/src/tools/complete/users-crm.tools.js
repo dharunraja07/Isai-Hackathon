@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { runAuthorizedTool } from '../../utils/mcp-helpers.js';
 import { normalizePagination } from '../../utils/response.js';
-import { NotFoundError } from '../../utils/errors.js';
+import { AuthorizationError, NotFoundError } from '../../utils/errors.js';
 import { registerWriteOperation } from '../write-operation.js';
 import { changedFields, id, mergeFields, oid, pageLimit, READ_ONLY } from './common.js';
 
@@ -45,7 +45,7 @@ export function registerUsersCrmTools(server, services) {
     {
       title: 'List ERP Users',
       description:
-        'Admin only. List user accounts with role and approval status (pending registrations need approval). Passwords are never returned.',
+        'List user accounts with role, approval status, address and profile picture (pending registrations need approval). Admins see everyone; Managers see Artisan accounts only. Passwords are never returned.',
       inputSchema: z.object({
         approvalStatus: z.enum(['Pending', 'Approved', 'Rejected']).optional(),
         role: z.enum(['Admin', 'Manager', 'Artisan']).optional(),
@@ -64,6 +64,12 @@ export function registerUsersCrmTools(server, services) {
       })
   );
 
+  const assertManagerScope = (user, identity) => {
+    if (identity.role === 'Manager' && user.role !== 'Artisan') {
+      throw new AuthorizationError('Managers can only manage Artisan accounts.');
+    }
+  };
+
   const findUser = async (userId, identity) => {
     const data = await backendClient.get('/auth/users', undefined, identity);
     const user = (data?.users || []).find((u) => String(u.id || u._id) === userId);
@@ -74,7 +80,7 @@ export function registerUsersCrmTools(server, services) {
   registerWriteOperation(server, services, {
     name: 'approve_user',
     title: 'Approve User Registration',
-    description: 'Approve a pending registration; Artisan accounts get an artisan profile with the given pay setup.',
+    description: 'Approve a pending registration; Artisan accounts get an artisan profile with the given pay setup. Managers may approve Artisan accounts only.',
     inputSchema: z.object({
       userId: oid,
       paymentType: z.enum(['Daily wage', 'Piece-rate']).optional(),
@@ -86,6 +92,7 @@ export function registerUsersCrmTools(server, services) {
     build: async (args, identity) => {
       const userId = id(args.userId, 'userId');
       const user = await findUser(userId, identity);
+      assertManagerScope(user, identity);
       const { userId: _omit, ...body } = args;
       return {
         method: 'PATCH',
@@ -100,18 +107,46 @@ export function registerUsersCrmTools(server, services) {
   registerWriteOperation(server, services, {
     name: 'reject_user',
     title: 'Reject / Deactivate User',
-    description: 'Reject a registration or deactivate an existing account (cannot target yourself).',
+    description: 'Reject a registration or deactivate an existing account (cannot target yourself). Managers may act on Artisan accounts only.',
     destructive: true,
     inputSchema: z.object({ userId: oid }),
     build: async (args, identity) => {
       const userId = id(args.userId, 'userId');
       const user = await findUser(userId, identity);
+      assertManagerScope(user, identity);
       return {
         method: 'PATCH',
         path: `/auth/users/${userId}/reject`,
         body: {},
         preview: { name: user.name, email: user.email, role: user.role, currentStatus: user.approvalStatus },
         summary: `Reject/deactivate ${user.role} account ${user.email}`,
+      };
+    },
+  });
+
+  registerWriteOperation(server, services, {
+    name: 'update_user_profile',
+    title: 'Update User Profile (Admin)',
+    description:
+      'Admin only. Update another user\'s name, email, phone, address or profile picture URL. Role, approval status and password can never be changed here.',
+    inputSchema: z.object({
+      userId: oid,
+      name: z.string().trim().min(2).max(80).optional(),
+      email: z.string().trim().email().optional(),
+      phone: z.string().trim().max(20).optional(),
+      address: z.string().trim().max(300).optional(),
+      profilePicture: z.string().trim().url().max(2000).optional(),
+    }),
+    build: async (args, identity) => {
+      const userId = id(args.userId, 'userId');
+      const user = await findUser(userId, identity);
+      const { userId: _omit, ...changes } = args;
+      return {
+        method: 'PATCH',
+        path: `/auth/users/${userId}`,
+        body: changes,
+        preview: { user: { name: user.name, email: user.email, role: user.role }, changes },
+        summary: `Update profile of ${user.role} ${user.email}`,
       };
     },
   });

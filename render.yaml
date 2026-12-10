@@ -24,6 +24,12 @@ services:
         sync: false
       - key: MCP_OAUTH_SIGNING_SECRET        # new random secret, only the MCP server knows it
         generateValue: true
+      - key: MCP_APPROVAL_MODE       # chat = confirm in the conversation (no extra logins)
+        value: chat
+      - key: BACKEND_REQUEST_TIMEOUT_MS   # tolerate a sleeping backend
+        value: "45000"
+      - key: OAUTH_ACCESS_TOKEN_TTL_SECONDS
+        value: "28800"
       - key: ALLOWED_ORIGINS
         value: https://claude.ai,https://chatgpt.com
       - key: OAUTH_ALLOW_INSECURE_ISSUER

@@ -55,6 +55,8 @@ Render → **New → Web Service** → same repo, then:
 | `MCP_INTERNAL_ASSERTION_SECRET` | **A** (identical to the backend) |
 | `MCP_OAUTH_SIGNING_SECRET` | **B** (different from A, ≥ 32 chars; keep it stable — changing it signs everyone out) |
 | `OAUTH_ALLOW_INSECURE_ISSUER` | `false` |
+| `MCP_APPROVAL_MODE` | `chat` (default; confirmations happen in the conversation) |
+| `BACKEND_REQUEST_TIMEOUT_MS` | `45000` (lets a sleeping backend wake up) |
 | `ALLOWED_ORIGINS` | `https://claude.ai,https://chatgpt.com` (+ any web client you use) |
 
 Optional: `RATE_LIMIT_MAX_REQUESTS`, `OAUTH_ACCESS_TOKEN_TTL_SECONDS` (3600), `MCP_HIDE_UNAUTHORIZED_TOOLS` (see docs/MCP_AUTHENTICATION.md).
@@ -78,11 +80,15 @@ curl -s $M/ready                                               # backend reachab
 
 ## 6. Smoke test per role (5 min)
 1. **Admin** — "list pending users" → works; "prepare to create customer X" → returns an `approvalUrl`; open it, sign in, **Approve**; tell the AI "execute it".
-2. **Manager** — "show open orders" works; "list users" / "create a payment" are **denied**.
+2. **Manager** — "show open orders" works; "list users" shows Artisan accounts only; "create a payment" is **denied**.
 3. **Artisan** — "show my assignments", "my pending payments" work; "list orders" / "create customer" are **denied**; "set progress to 12 on assignment …" works.
 
-## How approvals work
-Anything that changes data is two-stage: the AI calls `prepare_*` (nothing changes), a human opens the `approvalUrl`, signs in and clicks **Approve**, then the AI calls `execute_*` (single-use, expires in 10 min). Artisans cannot approve; Managers can approve only what they prepared; Admins can approve any.
+## How sign-in and confirmations work (user-friendly mode, the default)
+- **Sign in once.** The user connects the connector once and signs in with their ArtisanERP email + password. The session is renewed silently (8-hour access token, 30-day refresh token). They are asked to sign in again only if the refresh token expires, the account is deactivated, or `MCP_OAUTH_SIGNING_SECRET` is changed.
+- **No per-task login or approval page.** For changes, the AI shows a short preview in the chat and asks "shall I go ahead?". The user answers in the chat, and the AI client's own "Allow this tool" prompt appears in the same conversation. Nothing opens in a browser.
+- **Reads need nothing.** Viewing data never asks for confirmation.
+- **Optional strict mode.** Set `MCP_APPROVAL_MODE=browser` to require the old approval page for every change, or keep chat mode and list only risky actions in `MCP_BROWSER_APPROVAL_ACTIONS` (for example `create_payment,payment_status_update,reject_user,delete_customer`).
+- Role limits are unchanged: Artisans cannot make Admin/Manager changes, and the backend double-checks every call.
 
 ## Operating notes / limits (read these)
 - **Single instance only.** Rate limits, single-use auth codes and refresh-token revocation are in memory.

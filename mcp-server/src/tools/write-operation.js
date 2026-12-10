@@ -7,9 +7,9 @@ export const executeActionSchema = z.object({
 
 /**
  * Registers a matched prepare_<name> / execute_<name> pair implementing the
- * two-stage approval workflow:
+ * two-stage confirmation workflow:
  *   prepare  -> validates + previews, stores a pending action (no ERP write)
- *   (human approves via /approve/:actionId or POST /approvals/:id/approve)
+ *   (chat mode: the user confirms in the conversation; browser mode: approves on /approve/:actionId)
  *   execute  -> single-use; performs the ERP call as the verified user.
  *
  * spec.build(args, identity, services) returns:
@@ -26,7 +26,7 @@ export function registerWriteOperation(server, services, spec) {
     prepareName,
     {
       title: `Prepare: ${spec.title}`,
-      description: `Stage 1 — ${spec.description} Validates input and returns a pending actionId plus approvalUrl. Nothing is changed until a trusted human approves and ${executeName} is called.`,
+      description: `Stage 1 — ${spec.description} Validates input and returns a preview + actionId. Nothing is changed until the user confirms in the chat and ${executeName} is called.`,
       inputSchema: spec.inputSchema,
       annotations: { readOnlyHint: true, idempotentHint: false, openWorldHint: false },
     },
@@ -43,7 +43,7 @@ export function registerWriteOperation(server, services, spec) {
           identity
         );
         return {
-          summary: `Prepared '${built.summary}'. A human must approve it at ${staged.approvalUrl} (or POST /approvals/${staged.actionId}/approve) before you call ${executeName}.`,
+          summary: `Prepared '${built.summary}'. ${staged.approvalUrl ? `A human must approve it at ${staged.approvalUrl} before you call ${executeName}.` : `Confirm with the user in the chat before you call ${executeName}.`}`,
           data: { confirmation: staged },
           actionId: staged.actionId,
         };
@@ -54,7 +54,7 @@ export function registerWriteOperation(server, services, spec) {
     executeName,
     {
       title: `Execute: ${spec.title}`,
-      description: `Stage 2 — execute the previously prepared and human-approved '${spec.title}' action. Single-use.`,
+      description: `Stage 2 — execute the previously prepared and user-confirmed '${spec.title}' action. Single-use.`,
       inputSchema: executeActionSchema,
       annotations: {
         destructiveHint: Boolean(spec.destructive),

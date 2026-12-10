@@ -34,23 +34,24 @@ export function registerSelfDashboardAiTools(server, services) {
     {
       title: 'Update My Profile',
       description:
-        'Update your own name and/or phone. Self-service only: role, approval and active status can never be changed here.',
+        'Update your own name, email, phone, address and/or profile picture URL. Self-service only: role, approval and active status can never be changed here. (Uploading an image file is not possible over MCP; give a picture URL instead.)',
       inputSchema: z.object({
         name: z.string().trim().min(2).max(80).optional(),
+        email: z.string().trim().email().optional(),
         phone: z.string().trim().max(20).optional(),
+        address: z.string().trim().max(300).optional(),
+        profilePicture: z.string().trim().url().max(2000).optional(),
       }),
       annotations: SELF_WRITE,
     },
     (args, ctx) =>
       runAuthorizedTool({ name: 'update_my_profile', ctx, services }, async (identity) => {
-        if (args.name === undefined && args.phone === undefined) {
-          throw new ValidationError('Provide name and/or phone to update.');
+        const fields = ['name', 'email', 'phone', 'address', 'profilePicture'];
+        const body = Object.fromEntries(fields.filter((f) => args[f] !== undefined).map((f) => [f, args[f]]));
+        if (Object.keys(body).length === 0) {
+          throw new ValidationError(`Provide at least one of: ${fields.join(', ')}.`);
         }
-        const data = await backendClient.patch(
-          '/auth/me',
-          { name: args.name, phone: args.phone },
-          identity
-        );
+        const data = await backendClient.patch('/auth/me', body, identity);
         return { summary: 'Profile updated.', data };
       })
   );
@@ -148,6 +149,22 @@ export function registerSelfDashboardAiTools(server, services) {
           { productionId: args.productionId },
           identity
         ),
+      }))
+  );
+
+  server.registerTool(
+    'get_daily_briefing',
+    {
+      title: 'Get Morning Daily Briefing (AI)',
+      description:
+        'The AI morning briefing for the signed-in user, tailored to their role (Admins/Managers: business priorities; Artisans: their own work).',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true, idempotentHint: false, openWorldHint: true },
+    },
+    (_args, ctx) =>
+      runAuthorizedTool({ name: 'get_daily_briefing', ctx, services }, async (identity) => ({
+        summary: 'Retrieved daily briefing.',
+        data: await backendClient.get('/ai/daily-briefing', undefined, identity),
       }))
   );
 

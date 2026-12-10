@@ -23,7 +23,6 @@ const supplierBase = {
 const PAYMENT_TYPE = z.enum(['Daily wage', 'Piece-rate']);
 const artisanBase = {
   name: z.string().trim().min(2).max(100),
-  artisanCode: z.string().trim().max(40).optional(),
   phone: z.string().trim().min(7).max(20),
   skills: z.array(z.string().trim().max(60)).max(20).optional(),
   address: z.string().trim().max(300).optional(),
@@ -155,7 +154,7 @@ export function registerOperationsTools(server, services) {
   registerWriteOperation(server, services, {
     name: 'create_artisan',
     title: 'Create Artisan Profile',
-    description: 'Create an artisan profile (not linked to a login; logins come from user registration + approval).',
+    description: 'Create an artisan profile. The artisan code (ART-KTV-###) is generated automatically. Logins come from registration + approval (passwords are never handled over MCP).',
     inputSchema: z.object(artisanBase),
     build: async (args) => ({
       method: 'POST',
@@ -176,7 +175,7 @@ export function registerOperationsTools(server, services) {
       const current = (await backendClient.get(`/artisans/${aid}`, undefined, identity))?.artisan;
       const existing = { ...current, user: current?.user?._id || current?.user || undefined };
       const body = mergeFields(existing, args, [
-        'name', 'artisanCode', 'phone', 'skills', 'address', 'location', 'photo',
+        'name', 'phone', 'skills', 'address', 'location', 'photo',
         'joiningDate', 'paymentType', 'dailyWage', 'isActive', 'user',
       ]);
       if (!body.user) delete body.user;
