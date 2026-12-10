@@ -1,7 +1,8 @@
+import crypto from 'node:crypto';
 import Artisan from '../models/Artisan.js';
 import Attendance from '../models/Attendance.js';
 import Customer from '../models/Customer.js';
-import Order from '../models/Order.js';
+import Order, { ORDER_STATUSES, PAYMENT_STATUSES } from '../models/Order.js';
 import Payment from '../models/Payment.js';
 import Product from '../models/Product.js';
 import Production from '../models/Production.js';
@@ -10,6 +11,7 @@ import QualityCheck from '../models/QualityCheck.js';
 import RawMaterial from '../models/RawMaterial.js';
 import StockMovement from '../models/StockMovement.js';
 import WorkAssignment from '../models/WorkAssignment.js';
+import { detectTextLanguage } from './voiceService.js';
 
 const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
@@ -52,6 +54,7 @@ const chatCache = new TtlCache(2 * 60 * 1000, 200);
 const briefingCache = new TtlCache(5 * 60 * 1000, 100);
 const inventoryForecastCache = new TtlCache(3 * 60 * 1000, 20);
 const demandForecastCache = new TtlCache(5 * 60 * 1000, 20);
+const pendingActionsStore = new TtlCache(5 * 60 * 1000, 200);
 
 let geminiCooldownUntil = 0;
 
@@ -60,6 +63,7 @@ export function resetAiServiceStateForTests() {
   briefingCache.clear();
   inventoryForecastCache.clear();
   demandForecastCache.clear();
+  pendingActionsStore.clear();
   geminiCooldownUntil = 0;
 }
 
@@ -275,37 +279,40 @@ function detectIntents(question = '') {
   const q = question.toLowerCase();
   const intents = [];
 
-  if (/low|stock|material|shortage|reorder|inventory|cotton|thread|coconut|bamboo|wax|resin/.test(q)) {
+  if (/low|stock|material|shortage|reorder|inventory|cotton|thread|coconut|bamboo|wax|resin|மூலப்பொருள்|பொருள்|இருப்பு|குறைவு|பற்றாக்குறை/.test(q)) {
     intents.push('low_stock');
   }
-  if (/delay|late|overdue|order|deliver/.test(q)) {
+  if (/delay|late|overdue|order|deliver|ஆர்டர்|தாமதம்|விநியோகம்/.test(q)) {
     intents.push('delayed_orders');
   }
-  if (/production|plan|incomplete|progress|pending work|manufactur|batch/.test(q)) {
+  if (/production|plan|incomplete|progress|pending work|manufactur|batch|உற்பத்தி|திட்டம்|நிலுவை/.test(q)) {
     intents.push('incomplete_production');
   }
-  if (/payment|wage|pay|due|pending.*pay|salary|earn/.test(q)) {
+  if (/payment|wage|pay|due|pending.*pay|salary|earn|ஊதியம்|சம்பளம்|கொடுப்பனவு|பணம்/.test(q)) {
     intents.push('pending_payments');
   }
-  if (/artisan|worker|top|highest|best|perform/.test(q)) {
+  if (/artisan|artisian|worker|craftsperson|craftsmen|craftswomen|roster|member|கைவினைஞர்|பணியாளர்/.test(q)) {
+    intents.push('artisan_directory');
+  }
+  if (/artisan|artisian|worker|top|highest|best|perform|கைவினைஞர்|சிறந்த/.test(q)) {
     intents.push('top_artisans');
   }
-  if (/attendance|present|absent|leave|half-day/.test(q)) {
+  if (/attendance|present|absent|leave|half-day|வருகை|விடுப்பு/.test(q)) {
     intents.push('attendance_summary');
   }
-  if (/quality|defect|reject|rework|inspect|pass/.test(q)) {
+  if (/quality|defect|reject|rework|inspect|pass|தரம்|குறைபாடு|பரிசோதனை/.test(q)) {
     intents.push('quality_summary');
   }
-  if (/purchase|po\b|supplier|procure|vendor/.test(q)) {
+  if (/purchase|po\b|supplier|procure|vendor|கொள்முதல்|சப்ளையர்/.test(q)) {
     intents.push('procurement_summary');
   }
-  if (/product|catalog|sku|finished|price/.test(q)) {
+  if (/product|catalog|sku|finished|price|தயாரிப்பு|விலை/.test(q)) {
     intents.push('product_catalog');
   }
-  if (/customer|buyer|client/.test(q)) {
+  if (/customer|buyer|client|வாடிக்கையாளர்/.test(q)) {
     intents.push('customer_summary');
   }
-  if (/sale|revenue|month|income|earning/.test(q)) {
+  if (/sale|revenue|month|income|earning|விற்பனை|வருமானம்/.test(q)) {
     intents.push('monthly_sales');
   }
 
@@ -412,6 +419,29 @@ async function gatherAuthorizedErpContext(intents, user) {
         paymentNumber: p.paymentNumber,
         artisan: p.artisan?.name,
         amount: p.amount,
+      })),
+    };
+  }
+
+  if (
+    intents.includes('artisan_directory') ||
+    intents.includes('top_artisans') ||
+    intents.includes('general_overview')
+  ) {
+    const allArtisans = await Artisan.find()
+      .sort({ artisanCode: 1, name: 1 })
+      .select('artisanCode name location skills paymentType isActive')
+      .lean();
+    context.artisansSummary = {
+      totalArtisans: allArtisans.length,
+      activeArtisans: allArtisans.filter((a) => a.isActive).length,
+      artisans: allArtisans.map((a) => ({
+        artisanCode: a.artisanCode,
+        name: a.name,
+        location: a.location,
+        skills: a.skills,
+        paymentType: a.paymentType,
+        isActive: a.isActive,
       })),
     };
   }
@@ -566,7 +596,7 @@ async function gatherAuthorizedErpContext(intents, user) {
 
 function formatDeterministicFallback(context, language = 'en') {
   const lines = [];
-  const tamil = language === 'ta';
+  const tamil = language === 'ta' || language === 'mixed';
 
   if (context.scope?.startsWith('Artisan')) {
     lines.push(
@@ -628,6 +658,17 @@ function formatDeterministicFallback(context, language = 'en') {
   if (context.pendingPayments) {
     lines.push(
       `${tamil ? 'நிலுவையிலுள்ள கைவினைஞர் கொடுப்பனவுகள்' : 'Pending artisan payments'}: ${context.pendingPayments.count} ${tamil ? 'பதிவுகள்; மொத்தம்' : 'record(s) totaling'} ₹${context.pendingPayments.totalPendingAmount}.`
+    );
+  }
+  if (context.artisansSummary) {
+    lines.push(
+      context.artisansSummary.totalArtisans === 0
+        ? tamil
+          ? 'கைவினைஞர்கள்: பதிவு செய்யப்பட்ட கைவினைஞர்கள் இல்லை.'
+          : 'Registered artisans: None found.'
+        : `${tamil ? 'பதிவு செய்யப்பட்ட கைவினைஞர்கள்' : 'Registered artisans'} (${context.artisansSummary.totalArtisans} total, ${context.artisansSummary.activeArtisans} active): ${context.artisansSummary.artisans
+            .map((a) => (a.artisanCode ? `${a.name} (${a.artisanCode})` : a.name))
+            .join(', ')}.`
     );
   }
   if (context.topArtisans) {
@@ -711,12 +752,240 @@ function parseRetryAfterSeconds(response) {
   return 60;
 }
 
-export async function askGeminiErpAssistant({ question, user, language = 'en', history = [] }) {
+async function tryPreparePendingWriteAction({ question, user, language }) {
+  const q = question.trim();
+  const orderNumberMatch = q.match(/\b(ORD-\d{4}-\d+)\b/i);
+  const looksLikeOrderUpdate =
+    Boolean(orderNumberMatch) &&
+    /(update|change|set|mark|மாற்று|நிலை)/i.test(q);
+  const looksLikeOrderDelete =
+    Boolean(orderNumberMatch) &&
+    /(delete|remove|நீக்கு)/i.test(q);
+
+  if (!looksLikeOrderUpdate && !looksLikeOrderDelete) {
+    return null;
+  }
+
+  const tamil = language === 'ta' || language === 'mixed';
+  if (user.role === 'Artisan') {
+    return {
+      answer: tamil
+        ? 'ஆர்டர் மாற்றங்களை Admin அல்லது Manager மட்டுமே உறுதிப்படுத்தி செயல்படுத்த முடியும்.'
+        : 'Only Admin or Manager accounts can modify or delete orders.',
+      intents: ['write_restricted'],
+      source: 'erp-authorization',
+      responseLanguage: language,
+      note: null,
+      data: null,
+      cached: false,
+    };
+  }
+
+  const orderNumber = orderNumberMatch[1].toUpperCase();
+  const order = await Order.findOne({ orderNumber }).lean();
+  if (!order) {
+    return {
+      answer: tamil
+        ? `${orderNumber} என்ற ஆர்டர் கிடைக்கவில்லை.`
+        : `Order ${orderNumber} was not found.`,
+      intents: ['order_write_lookup'],
+      source: 'erp-data',
+      responseLanguage: language,
+      note: null,
+      data: null,
+      cached: false,
+    };
+  }
+
+  if (looksLikeOrderDelete) {
+    const actionId = crypto.randomUUID();
+    const pendingAction = {
+      actionId,
+      actionType: 'delete_order',
+      orderId: String(order._id),
+      orderNumber: order.orderNumber,
+      summary: tamil
+        ? `ஆர்டர் ${order.orderNumber} நிரந்தரமாக நீக்கப்படும்.`
+        : `Permanently delete order ${order.orderNumber}`,
+      userId: String(user._id),
+    };
+    pendingActionsStore.set(actionId, pendingAction);
+
+    return {
+      answer: tamil
+        ? `ஆர்டர் ${order.orderNumber}-ஐ நீக்க உறுதிப்படுத்தவும்.`
+        : `Please confirm if you want to permanently delete order ${order.orderNumber}.`,
+      intents: ['order_delete_confirmation'],
+      source: 'erp-confirmation-required',
+      responseLanguage: language,
+      pendingAction: {
+        actionId,
+        actionType: pendingAction.actionType,
+        summary: pendingAction.summary,
+      },
+      note: null,
+      data: null,
+      cached: false,
+    };
+  }
+
+  const nextStatus = ORDER_STATUSES.find((st) => q.toLowerCase().includes(st.toLowerCase()));
+  const nextPaymentStatus = PAYMENT_STATUSES.find((ps) =>
+    new RegExp(`\\b${ps}\\b`, 'i').test(q)
+  );
+
+  if (!nextStatus && !nextPaymentStatus) {
+    return {
+      answer: tamil
+        ? `${order.orderNumber} ஆர்டருக்கான புதிய நிலையை குறிப்பிடவும் (எ.கா. Confirmed, Shipped, Paid).`
+        : `Specify the target status or payment status for ${order.orderNumber} (e.g. Confirmed, Shipped, Paid).`,
+      intents: ['order_update_clarification'],
+      source: 'erp-data',
+      responseLanguage: language,
+      note: null,
+      data: null,
+      cached: false,
+    };
+  }
+
+  const actionId = crypto.randomUUID();
+  const changes = [
+    nextStatus ? `status → ${nextStatus}` : null,
+    nextPaymentStatus ? `payment → ${nextPaymentStatus}` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const pendingAction = {
+    actionId,
+    actionType: 'update_order_status',
+    orderId: String(order._id),
+    orderNumber: order.orderNumber,
+    nextStatus: nextStatus || null,
+    nextPaymentStatus: nextPaymentStatus || null,
+    summary: tamil
+      ? `ஆர்டர் ${order.orderNumber} புதுப்பிப்பு: ${changes}`
+      : `Update order ${order.orderNumber}: ${changes}`,
+    userId: String(user._id),
+  };
+  pendingActionsStore.set(actionId, pendingAction);
+
+  return {
+    answer: tamil
+      ? `${order.orderNumber} ஆர்டரை மாற்ற (${changes}) உறுதிப்படுத்தவும்.`
+      : `Please confirm updating ${order.orderNumber} (${changes}).`,
+    intents: ['order_update_confirmation'],
+    source: 'erp-confirmation-required',
+    responseLanguage: language,
+    pendingAction: {
+      actionId,
+      actionType: pendingAction.actionType,
+      summary: pendingAction.summary,
+    },
+    note: null,
+    data: null,
+    cached: false,
+  };
+}
+
+export async function confirmPendingAiAction({ actionId, user }) {
+  const record = pendingActionsStore.get(actionId);
+  if (!record) {
+    const err = new Error('This confirmation request has expired or was already handled.');
+    err.statusCode = 404;
+    throw err;
+  }
+  if (String(record.userId) !== String(user._id)) {
+    const err = new Error('You are not authorized to confirm another user’s pending action.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  pendingActionsStore.store.delete(actionId);
+
+  if (record.actionType === 'delete_order') {
+    const order = await Order.findById(record.orderId);
+    if (!order) {
+      const err = new Error(`Order ${record.orderNumber} was not found.`);
+      err.statusCode = 404;
+      throw err;
+    }
+    const linkedProduction = await Production.exists({ order: order._id });
+    if (linkedProduction) {
+      const err = new Error('Cannot delete order because production plans are linked to it.');
+      err.statusCode = 409;
+      throw err;
+    }
+    await order.deleteOne();
+    chatCache.clear();
+    briefingCache.clear();
+    return {
+      executed: true,
+      message: `Order ${record.orderNumber} deleted successfully.`,
+    };
+  }
+
+  if (record.actionType === 'update_order_status') {
+    const existingOrder = await Order.findById(record.orderId);
+    if (!existingOrder) {
+      const err = new Error(`Order ${record.orderNumber} was not found.`);
+      err.statusCode = 404;
+      throw err;
+    }
+    if (
+      record.nextStatus &&
+      ['Delivered', 'Cancelled'].includes(existingOrder.status) &&
+      record.nextStatus !== existingOrder.status
+    ) {
+      const err = new Error(`Cannot change order status once it is '${existingOrder.status}'.`);
+      err.statusCode = 400;
+      throw err;
+    }
+    const updates = {};
+    if (record.nextStatus) updates.status = record.nextStatus;
+    if (record.nextPaymentStatus) updates.paymentStatus = record.nextPaymentStatus;
+
+    const updated = await Order.findByIdAndUpdate(record.orderId, updates, {
+      new: true,
+      runValidators: true,
+    });
+    chatCache.clear();
+    briefingCache.clear();
+    return {
+      executed: true,
+      message: `Order ${updated.orderNumber} updated successfully.`,
+      order: {
+        orderNumber: updated.orderNumber,
+        status: updated.status,
+        paymentStatus: updated.paymentStatus,
+      },
+    };
+  }
+
+  const err = new Error('Unsupported pending action.');
+  err.statusCode = 400;
+  throw err;
+}
+
+export async function askGeminiErpAssistant({ question, user, language = 'auto', history = [] }) {
+  const resolvedLanguage = detectTextLanguage(
+    question,
+    language === 'auto' ? '' : language
+  );
+  const preparedWrite = await tryPreparePendingWriteAction({
+    question,
+    user,
+    language: resolvedLanguage,
+  });
+  if (preparedWrite) {
+    return preparedWrite;
+  }
+
   const normalizedQuestion = question.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 500);
   const trimmedHistory = compactHistory(history);
   const historyKey = trimmedHistory.map((h) => `${h.role}:${h.text}`).join('|');
   const userScope = user.role === 'Artisan' ? String(user._id) : 'cluster';
-  const cacheKey = `${user.role}:${userScope}:${language}:${normalizedQuestion}:${historyKey}`;
+  const cacheKey = `${user.role}:${userScope}:${resolvedLanguage}:${normalizedQuestion}:${historyKey}`;
 
   const cached = chatCache.get(cacheKey);
   if (cached) {
@@ -729,11 +998,12 @@ export async function askGeminiErpAssistant({ question, user, language = 'en', h
   const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
   if (!geminiApiKey) {
     return {
-      answer: formatDeterministicFallback(authorizedData, language),
+      answer: formatDeterministicFallback(authorizedData, resolvedLanguage),
       intents,
       source: 'erp-data-fallback',
+      responseLanguage: resolvedLanguage,
       note:
-        language === 'ta'
+        resolvedLanguage === 'ta' || resolvedLanguage === 'mixed'
           ? 'GEMINI_API_KEY அமைக்கப்படவில்லை. சரிபார்க்கப்பட்ட ERP சுருக்கம் காட்டப்படுகிறது.'
           : 'GEMINI_API_KEY is not set in backend/.env. Showing direct verified ERP summary.',
       data: authorizedData,
@@ -743,12 +1013,13 @@ export async function askGeminiErpAssistant({ question, user, language = 'en', h
 
   if (Date.now() < geminiCooldownUntil) {
     return {
-      answer: formatDeterministicFallback(authorizedData, language),
+      answer: formatDeterministicFallback(authorizedData, resolvedLanguage),
       intents,
       source: 'erp-data-fallback',
+      responseLanguage: resolvedLanguage,
       upstreamRateLimited: true,
       note:
-        language === 'ta'
+        resolvedLanguage === 'ta' || resolvedLanguage === 'mixed'
           ? 'Gemini AI வரம்பு தற்காலிகமாக எட்டப்பட்டது. நேரடி ERP சுருக்கம் காட்டப்படுகிறது.'
           : 'Gemini AI quota is temporarily busy. Showing direct verified ERP summary without retrying.',
       data: authorizedData,
@@ -756,10 +1027,16 @@ export async function askGeminiErpAssistant({ question, user, language = 'en', h
     };
   }
 
-  const responseLanguage = language === 'ta' ? 'Tamil (தமிழ்)' : 'English';
+  const languageInstruction =
+    resolvedLanguage === 'mixed'
+      ? 'Respond naturally in Tamil (தமிழ் Unicode) mixed with clear English ERP terms/numbers matching the user’s bilingual Tamil-English input.'
+      : resolvedLanguage === 'ta'
+        ? 'Respond entirely in natural Tamil (தமிழ் Unicode).'
+        : 'Respond concisely in English.';
+
   const systemPrompt =
     'You are ArtisanERP Assistant. Answer ONLY using the verified JSON below. ' +
-    `Never invent numbers. Respond concisely in ${responseLanguage} using INR (₹).`;
+    `Never invent numbers. ${languageInstruction} Use INR (₹) for currency.`;
 
   const historyBlock =
     trimmedHistory.length > 0
@@ -797,13 +1074,14 @@ export async function askGeminiErpAssistant({ question, user, language = 'en', h
       geminiCooldownUntil = Date.now() + cooldownSec * 1000;
       console.warn(`[AI] Gemini API returned 429; cooling down for ${cooldownSec}s.`);
       return {
-        answer: formatDeterministicFallback(authorizedData, language),
+        answer: formatDeterministicFallback(authorizedData, resolvedLanguage),
         intents,
         source: 'erp-data-fallback',
+        responseLanguage: resolvedLanguage,
         upstreamRateLimited: true,
         retryAfterSeconds: cooldownSec,
         note:
-          language === 'ta'
+          resolvedLanguage === 'ta' || resolvedLanguage === 'mixed'
             ? `Gemini AI வரம்பு எட்டப்பட்டது. ${cooldownSec} வினாடிகளுக்கு நேரடி ERP சுருக்கம் காட்டப்படுகிறது.`
             : `Gemini API rate limit reached. Showing verified ERP summary (cooling down for ${cooldownSec}s).`,
         data: authorizedData,
@@ -816,11 +1094,12 @@ export async function askGeminiErpAssistant({ question, user, language = 'en', h
 
     if (!response.ok || !text) {
       return {
-        answer: formatDeterministicFallback(authorizedData, language),
+        answer: formatDeterministicFallback(authorizedData, resolvedLanguage),
         intents,
         source: 'erp-data-fallback',
+        responseLanguage: resolvedLanguage,
         note:
-          language === 'ta'
+          resolvedLanguage === 'ta' || resolvedLanguage === 'mixed'
             ? 'Gemini API-ஐ அணுக முடியவில்லை. சரிபார்க்கப்பட்ட ERP சுருக்கம் காட்டப்படுகிறது.'
             : payload?.error?.message ||
               'Gemini API could not be reached. Showing verified ERP summary instead.',
@@ -833,6 +1112,7 @@ export async function askGeminiErpAssistant({ question, user, language = 'en', h
       answer: text,
       intents,
       source: GEMINI_MODEL,
+      responseLanguage: resolvedLanguage,
       note: null,
       data: authorizedData,
       cached: false,
@@ -841,11 +1121,12 @@ export async function askGeminiErpAssistant({ question, user, language = 'en', h
     return result;
   } catch (err) {
     return {
-      answer: formatDeterministicFallback(authorizedData, language),
+      answer: formatDeterministicFallback(authorizedData, resolvedLanguage),
       intents,
       source: 'erp-data-fallback',
+      responseLanguage: resolvedLanguage,
       note:
-        language === 'ta'
+        resolvedLanguage === 'ta' || resolvedLanguage === 'mixed'
           ? 'Gemini API கோரிக்கை தோல்வியடைந்தது. சரிபார்க்கப்பட்ட ERP சுருக்கம் காட்டப்படுகிறது.'
           : `Gemini API request failed (${err.message}). Showing verified ERP summary instead.`,
       data: authorizedData,

@@ -47,6 +47,7 @@ describe('AI Rate Limiting, Auth, Caching & Gemini 429 Handling', () => {
   const originalPaymentAgg = Payment.aggregate;
   const originalProductCount = Product.countDocuments;
   const originalProductFind = Product.find;
+  const originalArtisanFind = Artisan.find;
   const originalArtisanFindOne = Artisan.findOne;
   const originalWorkAssignmentFind = WorkAssignment.find;
   const originalAttendanceFind = Attendance.find;
@@ -103,6 +104,14 @@ describe('AI Rate Limiting, Auth, Caching & Gemini 429 Handling', () => {
     Payment.aggregate = async () => [];
     Product.countDocuments = async () => 20;
     Product.find = () => makeLeanQuery([]);
+    Artisan.find = () =>
+      makeLeanQuery([
+        { artisanCode: 'ART-KTV-001', name: 'Regina S', location: 'Mathalampaarai', skills: [], paymentType: 'Piece-rate', isActive: true },
+        { artisanCode: 'ART-KTV-002', name: 'Jeeva E', location: 'Mathalampaarai', skills: [], paymentType: 'Piece-rate', isActive: true },
+        { artisanCode: 'ART-KTV-003', name: 'Subbalakshmi E', location: 'Mathalampaarai', skills: [], paymentType: 'Piece-rate', isActive: true },
+        { artisanCode: 'ART-KTV-004', name: 'Shunmugapriya V', location: 'Mathalampaarai', skills: [], paymentType: 'Daily wage', isActive: true },
+        { artisanCode: 'ART-KTV-005', name: 'Aswin', location: 'Coimbatore', skills: [], paymentType: 'Piece-rate', isActive: true },
+      ]);
     Artisan.findOne = () => makeLeanQuery({ _id: '507f1f77bcf86cd799439099', name: 'Artisan Tester', paymentType: 'Piece-rate' });
     WorkAssignment.find = () => makeLeanQuery([]);
     Attendance.find = () => makeLeanQuery([]);
@@ -121,6 +130,7 @@ describe('AI Rate Limiting, Auth, Caching & Gemini 429 Handling', () => {
     Payment.aggregate = originalPaymentAgg;
     Product.countDocuments = originalProductCount;
     Product.find = originalProductFind;
+    Artisan.find = originalArtisanFind;
     Artisan.findOne = originalArtisanFindOne;
     WorkAssignment.find = originalWorkAssignmentFind;
     Attendance.find = originalAttendanceFind;
@@ -297,5 +307,58 @@ describe('AI Rate Limiting, Auth, Caching & Gemini 429 Handling', () => {
     assert.equal(fetchCalls, 1, 'Repeated normalized query should be served from cache');
     assert.equal(second.cached, true);
     assert.equal(second.answer, first.answer);
+  });
+
+  it('includes all registered artisans in verified ERP context and fallback even with misspelling', async () => {
+    let capturedBody = null;
+    globalThis.fetch = async (_url, init) => {
+      capturedBody = JSON.parse(init.body);
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: 'Regina S, Jeeva E, Subbalakshmi E, Shunmugapriya V, Aswin',
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    };
+
+    WorkAssignment.aggregate = async () => [
+      { _id: '1', name: 'Jeeva E', totalCompleted: 10, totalAssigned: 10 },
+    ];
+
+    const res = await askGeminiErpAssistant({
+      question: 'list out the total artisians names',
+      user: userA,
+      language: 'en',
+    });
+
+    assert.ok(res.intents.includes('artisan_directory'));
+    assert.equal(res.data.artisansSummary.totalArtisans, 5);
+    assert.equal(res.data.artisansSummary.artisans.length, 5);
+    const promptText = capturedBody.contents[0].parts[0].text;
+    for (const expectedName of ['Regina S', 'Jeeva E', 'Subbalakshmi E', 'Shunmugapriya V', 'Aswin']) {
+      assert.ok(promptText.includes(expectedName), `Prompt must include ${expectedName}`);
+    }
+
+    // Verify deterministic fallback also lists all 5 artisans when Gemini is unconfigured.
+    delete process.env.GEMINI_API_KEY;
+    resetAiServiceStateForTests();
+    const fallback = await askGeminiErpAssistant({
+      question: 'list out the total artisians names',
+      user: userA,
+      language: 'en',
+    });
+    for (const expectedName of ['Regina S', 'Jeeva E', 'Subbalakshmi E', 'Shunmugapriya V', 'Aswin']) {
+      assert.ok(fallback.answer.includes(expectedName), `Fallback must include ${expectedName}`);
+    }
   });
 });

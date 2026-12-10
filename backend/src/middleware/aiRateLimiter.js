@@ -126,10 +126,14 @@ function buildRateLimitHandler(windowLabel) {
 export function createAiRateLimiters({
   minuteMax = Number.parseInt(process.env.AI_RATE_LIMIT_PER_MIN || '5', 10) || 5,
   hourMax = Number.parseInt(process.env.AI_RATE_LIMIT_PER_HOUR || '30', 10) || 30,
+  voiceMinuteMax = Number.parseInt(process.env.VOICE_RATE_LIMIT_PER_MIN || '10', 10) || 10,
+  voiceHourMax = Number.parseInt(process.env.VOICE_RATE_LIMIT_PER_HOUR || '60', 10) || 60,
   minuteWindowMs = 60 * 1000,
   hourWindowMs = 60 * 60 * 1000,
   minuteStore = new MongoRateLimitStore('ai-min'),
   hourStore = new MongoRateLimitStore('ai-hour'),
+  voiceMinuteStore = new MongoRateLimitStore('voice-min'),
+  voiceHourStore = new MongoRateLimitStore('voice-hour'),
 } = {}) {
   const aiMinuteLimiter = rateLimit({
     windowMs: minuteWindowMs,
@@ -155,10 +159,35 @@ export function createAiRateLimiters({
     handler: buildRateLimitHandler('hour'),
   });
 
-  return { aiMinuteLimiter, aiHourLimiter };
+  const voiceMinuteLimiter = rateLimit({
+    windowMs: minuteWindowMs,
+    limit: voiceMinuteMax,
+    keyGenerator: aiUserKeyGenerator,
+    standardHeaders: true,
+    legacyHeaders: false,
+    passOnStoreError: true,
+    store: voiceMinuteStore,
+    message: `Voice rate limit exceeded (${voiceMinuteMax} requests per minute per user).`,
+    handler: buildRateLimitHandler('minute'),
+  });
+
+  const voiceHourLimiter = rateLimit({
+    windowMs: hourWindowMs,
+    limit: voiceHourMax,
+    keyGenerator: aiUserKeyGenerator,
+    standardHeaders: true,
+    legacyHeaders: false,
+    passOnStoreError: true,
+    store: voiceHourStore,
+    message: `Hourly voice quota exceeded (${voiceHourMax} requests per hour per user).`,
+    handler: buildRateLimitHandler('hour'),
+  });
+
+  return { aiMinuteLimiter, aiHourLimiter, voiceMinuteLimiter, voiceHourLimiter };
 }
 
-const { aiMinuteLimiter, aiHourLimiter } = createAiRateLimiters();
+const { aiMinuteLimiter, aiHourLimiter, voiceMinuteLimiter, voiceHourLimiter } =
+  createAiRateLimiters();
 
-export { aiMinuteLimiter, aiHourLimiter };
+export { aiMinuteLimiter, aiHourLimiter, voiceMinuteLimiter, voiceHourLimiter };
 
