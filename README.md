@@ -7,8 +7,6 @@ Built for **Kottravai — Revival of Heritage** (Mathalampaarai & Tenkasi artisa
 ---
 ## 1. Demo Login Accounts
 
-*(Created automatically by `npm run seed:demo`; One-Tap Demo Login buttons are also available on `/login` in development mode.)*
-
 | Role | Email | Password |
 |---|---|---|
 | **Admin** | `admin@artisanerp.com` | `Password@123` |
