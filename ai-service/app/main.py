@@ -29,6 +29,6 @@ app.include_router(forecast_router)
 app.include_router(recommendations_router)
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health_check():
     return {"status": "ok", "service": "artisan-erp-ai-service"}
