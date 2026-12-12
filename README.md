@@ -5,8 +5,17 @@
 Built for **Kottravai — Revival of Heritage** (Mathalampaarai & Tenkasi artisan clusters producing coconut shell crafts, bamboo items, terracotta, soy wax candles, and corporate gift hampers).
 
 ---
+## 1. Demo Login Accounts
 
-## 1. What Problem Does This Project Solve?
+| Role | Email | Password |
+|---|---|---|
+| **Admin** | `admin@artisanerp.com` | `Password@123` |
+| **Manager** | `manager@artisanerp.com` | `Password@123` |
+| **Artisan** | `artisan@artisanerp.com` | `Password@123` |
+
+---
+
+## 2. What Problem Does This Project Solve?
 
 Village-level craft enterprises often manage orders, raw materials, artisan work, quality checks, and wages across paper notebooks, scattered spreadsheets, and phone calls. Generic ERPs (like Odoo or Tally) are either too complex for rural supervisors or lack craft-specific workflows like **piece-rate vs. daily-wage payroll tied to quality rework**, **BOM material shortage alerts**, and **mobile unit-logging for artisans**.
 
@@ -30,7 +39,7 @@ The **MCP Server (`mcp-server/`)** is a core pillar of this project. It exposes 
 
 ---
 
-## 2. System Architecture (How Everything Connects)
+## 3. System Architecture (How Everything Connects)
 
 ```text
 ┌───────────────────────────┐         HTTP / JSON (JWT)         ┌─────────────────────────────┐         HTTP / HTTPS          ┌─────────────────────────────┐
@@ -53,7 +62,7 @@ The **MCP Server (`mcp-server/`)** is a core pillar of this project. It exposes 
 
 ---
 
-## 3. User Roles & Access Control (Who Can Do What?)
+## 4. User Roles & Access Control (Who Can Do What?)
 
 | Capability | Admin | Manager | Artisan |
 |---|:---:|:---:|:---:|
@@ -72,7 +81,7 @@ The **MCP Server (`mcp-server/`)** is a core pillar of this project. It exposes 
 
 ---
 
-## 4. Complete End-to-End Business Workflow
+## 5. Complete End-to-End Business Workflow
 
 This is the exact lifecycle from customer order to artisan wage payout:
 
@@ -109,7 +118,7 @@ This is the exact lifecycle from customer order to artisan wage payout:
 
 ---
 
-## 5. Module & Sidebar Page Guide
+## 6. Module & Sidebar Page Guide
 
 - **Dashboard (`/dashboard`):** **Morning AI Daily Briefing** card, live KPIs, 6 Chart.js analytics charts, recent orders, low-stock alerts, AI insights, and recent artisan activity.
 - **Products (`/products`):** Craft catalog, pricing, finished stock, and BOM recipes.
@@ -130,7 +139,7 @@ This is the exact lifecycle from customer order to artisan wage payout:
 
 ---
 
-## 6. AI & Analytics Features Explained
+## 7. AI & Analytics Features Explained
 
 1. **Morning AI Daily Briefing (`GET /api/ai/daily-briefing`):**
    - Summarizes overdue/due-soon orders, critical low-stock materials, batches awaiting quality check or materials, and pending wages (or personal tasks/wages for Artisans) with direct action links.
@@ -145,7 +154,7 @@ This is the exact lifecycle from customer order to artisan wage payout:
 
 ---
 
-## 7. Frequently Asked Questions (For Reviewers)
+## 8. Frequently Asked Questions (For Reviewers)
 
 - **Q: Can an Artisan sit at home and mark their own attendance?**
   - **No.** Both the UI button and `POST /api/attendance` API are restricted to `Admin` and `Manager` roles (`403 Forbidden` for Artisans). Artisans have read-only access to **My Attendance**.
@@ -162,7 +171,7 @@ This is the exact lifecycle from customer order to artisan wage payout:
 
 ---
 
-## 8. Local Setup & Running the Project
+## 9. Local Setup & Running the Project
 
 ### Prerequisites
 - **Node.js** v18+ (tested on v24)
@@ -234,17 +243,6 @@ npm start
 
 ---
 
-## 9. Demo Login Accounts
-
-*(Created automatically by `npm run seed:demo`; One-Tap Demo Login buttons are also available on `/login` in development mode.)*
-
-| Role | Email | Password |
-|---|---|---|
-| **Admin** | `admin@artisanerp.com` | `Password@123` |
-| **Manager** | `manager@artisanerp.com` | `Password@123` |
-| **Artisan** | `artisan@artisanerp.com` | `Password@123` |
-
----
 
 ## 10. Project Structure
 

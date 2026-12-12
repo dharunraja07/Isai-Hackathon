@@ -231,6 +231,9 @@ export default function Login() {
                 Create an account
               </Link>
             </p>
+            <p className="mt-3 pt-4 border-[#E3D8C8] text-center text-sm text-[#78716C]">
+              Login Credentials are in the <span className="font-semibold text-[#8B4513]">GitHub ReadMe section</span>
+            </p>
 
             <footer className="mt-8 pt-4 border-t border-[#E3D8C8] text-center text-xs text-[#78716C]">
               Developed by <span className="font-semibold text-[#8B4513]">Team Tech Wizards</span>
